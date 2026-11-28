@@ -368,11 +368,9 @@ public final class AiChat extends Service {
             // (Air 2026-11-28: "named her Alicia, 'Ali' opens it") the listener must pick from a list, so near-sounds were
             // squeezed into the name: common short words and parts of the name are in the list too, so "ali" stays "ali"
             StringBuilder decoys = new StringBuilder();
-            java.util.Set<String> dd = new java.util.LinkedHashSet<>(java.util.Arrays.asList("a", "i", "the", "and", "is", "it", "to", "ok", "okay", "yes", "no",
-                    "hello", "hey", "hi", "oh", "ah", "um", "so", "all", "ali", "alley", "ally", "alice", "allison", "lee", "lisa", "leisure", "alright",
-                    "ella", "elle", "anna", "ann", "maria", "media", "really", "liar", "lia", "sure", "see", "she", "sir", "car", "call", "play", "stop",
-                    "go", "music", "please", "thank", "you", "what", "where", "when", "how", "can", "turn", "open", "close", "one", "two", "three"));
-            for (String w : new String[]{w1, w2}) for (int k = 2; k < w.length() - 1; k++) dd.add(w.substring(0, k));   // "al", "ali", "alic"
+            java.util.Set<String> dd = new java.util.LinkedHashSet<>(java.util.Arrays.asList("ali", "alley", "ally", "alice", "allison", "lisa", "ella", "really", "okay", "hello", "music", "please"));
+            // (Air 2026-11-28: then too hard to wake) a short list only, and only the first part of the name ("ali"), not every piece
+            for (String w : new String[]{w1, w2}) if (w.length() >= 5) dd.add(w.substring(0, 3));
             dd.remove(w1); dd.remove(w2);
             for (String w : dd) decoys.append(", \"").append(w).append("\"");
             String grammar = "[\"" + ww + "\", \"hey " + ww + "\", \"hi " + ww + "\"" + alt + decoys + ", \"[unk]\"]";
@@ -450,7 +448,7 @@ public final class AiChat extends Service {
      *  listener must be sure of both words: with only a few phrases to choose from, it used to squeeze any noise or
      *  talk into the name. WAKE_CONF is how sure (0..1). */
     /** how sure the listener must be, from Settings (Air 2026-11-26: 85 → 95 → 100 %) */
-    static volatile double WAKE_CONF = 0.95;
+    static volatile double WAKE_CONF = 0.85;
     private static boolean isWake(String json) {
         if (json == null) return false;
         try {
@@ -883,16 +881,9 @@ public final class AiChat extends Service {
     // the normal media volume, as before.
     private android.media.AudioFocusRequest duckReq;
     private void duckOn() {
-        if (duckReq != null || savedVol > 0) return;
+        if (savedVol > 0) return;
         try {
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-            try {   // apps that listen to Android's ducking go down by themselves
-                duckReq = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                        .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
-                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                        .setOnAudioFocusChangeListener(f -> { }).build();
-                am.requestAudioFocus(duckReq);
-            } catch (Throwable ignored) { duckReq = null; }
             // (Air 2026-11-28: the music didn't go down) the media volume goes down about 10 dB, and her voice is made
             // louder by the same amount, with a smooth limiter, so she stays as loud as before
             int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
