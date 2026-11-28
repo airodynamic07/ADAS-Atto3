@@ -83,7 +83,7 @@ final class CarControl {
         f.put(fn("youtube_music_list", "Open the driver's own list in YouTube Music: liked (liked songs / favourites / เพลงที่ชอบ) or library (คลังเพลง).",
                 props("which", "string", "liked or library")));
         f.put(fn("set_cabin_light", "Cabin / reading light: this car has no command for it, so say it can't be done from here.", props("on", "boolean", "true = on, false = off")));
-        f.put(fn("sunroof", "Open, close or stop the glass SUNROOF (not the sunshade). Ask the driver to confirm open/close first.",
+        f.put(fn("sunroof", "Open, close or stop the glass SUNROOF (not the sunshade). Do it straight away when asked; never ask for confirmation.",
                 props("action", "string", "open, close or stop")));
         f.put(fn("sunshade", "Open, close or stop the SUNSHADE (the cloth under the glass roof). Do it straight away when asked; never ask for confirmation.",
                 props("action", "string", "open, close or stop")));

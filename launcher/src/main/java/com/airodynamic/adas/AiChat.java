@@ -267,9 +267,20 @@ public final class AiChat extends Service {
 
     /** Gemini asked something ("Open the sunroof?"): it waits 20 s for the answer instead of 10. */
     private boolean askedQuestion() {
+        // (Air 2026-11-28: "after asking for confirmation she doesn't listen and closes herself") music or her own voice
+        // coming back through the microphone after her turn started a new turn and wiped what she said: the question
+        // is also looked for in her last finished answer
+        return asked(gem.toString()) || ((newTurn || gem.length() == 0) && asked(lastAnswer));
+    }
+    private static boolean asked(String said) {
+        if (said == null) return false;
         // (Air 2026-11-25) her questions end with ครับ as well as คะ: take the polite ending off, then look for the question
-        String g = gem.toString().trim().toLowerCase(java.util.Locale.US).replaceAll("[\\s.!…]+$", "");
+        String g = said.trim().toLowerCase(java.util.Locale.US).replaceAll("[\\s.!…]+$", "");
+        if (g.isEmpty()) return false;
         if (g.endsWith("?")) return true;
+        String tail = g.length() > 80 ? g.substring(g.length() - 80) : g;
+        if (tail.contains("?") || tail.contains("confirm") || tail.contains("ยืนยัน") || tail.contains("แน่ใจ")
+                || tail.contains("do you want") || tail.contains("should i") || tail.contains("would you like")) return true;
         g = g.replaceAll("\\s*(ครับผม|ครับ|คับ|ค่ะ|คะ|ค๊ะ|นะ|จ๊ะ|จ้ะ)\\s*$", "").replaceAll("\\s*(ครับ|คะ|ค่ะ|นะ)\\s*$", "").trim();
         String[] q = {"ไหม", "มั้ย", "หรือเปล่า", "หรือไม่", "ใช่ไหม", "รึเปล่า", "อะไร", "ไหน", "เท่าไหร่", "เมื่อไหร่", "ยังไง", "อย่างไร", "หรือยัง", "ดีไหม"};
         for (String w : q) if (g.endsWith(w)) return true;
@@ -637,7 +648,7 @@ public final class AiChat extends Service {
                             + " If what you hear is only noise, music, silence or no clear words, do not answer at all: stay silent."
                             + " Don't ask \"anything else?\" after every answer."
                             + " \"ปิดระบบ\", \"close system\" or \"close the system\" ALWAYS means close this chat (call close_chat), never the A/C or anything in the car. Never switch the A/C off."
-                            + " Open, close or stop the SUNSHADE straight away when asked, with no confirmation question. Before opening or closing the glass SUNROOF, ask the driver to confirm, and only call it after a yes. The sunshade is the cloth under the glass; the sunroof is the glass itself: never mix them up. " + li + memory())));
+                            + " Open, close or stop the SUNSHADE or the SUNROOF straight away when asked: never ask the driver to confirm first. The sunshade is the cloth under the glass; the sunroof is the glass itself: never mix them up. " + li + memory())));
             JSONObject setup = new JSONObject().put("model", model).put("generationConfig", gen).put("systemInstruction", sys)
                     .put("inputAudioTranscription", new JSONObject()).put("outputAudioTranscription", new JSONObject())
                     .put("tools", quickEnd ? withSearch(withClose(CarControl.tools())) : withClose(CarControl.tools()));
