@@ -170,8 +170,11 @@ final class CarControl {
                     float km = (float) a.optDouble("km", -1);
                     if (km < 1 || km > 100) return res(false, "it can be 1 to 100 km");
                     boolean fast = a.optString("kind", "").toLowerCase(Locale.US).startsWith("fast");
-                    if (fast) { new Prefs(c).setFastKm(km); TripEnergy.get(c).setFastKm(km); }
-                    else { new Prefs(c).setBestKm(km); TripEnergy.get(c).setBestKm(km); }
+                    // (Air 2026-11-28: it changed, but she said it couldn't) the screen is updated on the screen's own thread;
+                    // from here it threw an error after the change was already made
+                    final float kk = km;
+                    if (fast) { new Prefs(c).setFastKm(km); main.post(() -> { try { TripEnergy.get(c).setFastKm(kk); } catch (Throwable ignored) { } }); }
+                    else { new Prefs(c).setBestKm(km); main.post(() -> { try { TripEnergy.get(c).setBestKm(kk); } catch (Throwable ignored) { } }); }
                     String k = km == Math.floor(km) ? String.valueOf((int) km) : String.valueOf(km);
                     return res(true, fast ? "Fastest " + k + " km" : "Best " + k + " km stretches");
                 }
