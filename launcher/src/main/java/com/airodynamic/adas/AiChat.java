@@ -168,7 +168,10 @@ public final class AiChat extends Service {
         return false;
     }
 
+    /** she asked something ("close the sunshade?"): a short "yes" / "ครับ" is the answer, never an echo */
+    private volatile boolean awaitingAnswer;
     private boolean isEcho() {
+        if (awaitingAnswer) return false;   // (Air 2026-11-28: "yes" was dropped as an echo, the sunshade never closed)
         String y = you.toString().trim().toLowerCase(java.util.Locale.US).replaceAll("[\\s.,!?]+", " ").trim();
         if (y.isEmpty()) return true;
         String bare = y.replace(" ", "");
@@ -248,6 +251,7 @@ public final class AiChat extends Service {
             return;
         }
         silentStart = true;
+        awaitingAnswer = true;
         byPress = false;
         // (Air 2026-11-25: "if you ask me to confirm, listen at once, no wake word") like a wake-word turn: everything
         // heard is sent (road noise can't hide the answer) and it ends on words
@@ -695,7 +699,7 @@ public final class AiChat extends Service {
             }
             if (sc.optBoolean("interrupted")) playQ.clear();
             if (sc.optBoolean("turnComplete") && dropReply) { dropReply = false; return; }
-            if (sc.optBoolean("turnComplete")) main.post(() -> { remember(you.toString(), gem.toString()); lastAnswer = gem.toString(); newTurn = true; lastActive = System.currentTimeMillis(); if (playQ.isEmpty() && !speaking) answerDone(); });
+            if (sc.optBoolean("turnComplete")) main.post(() -> { awaitingAnswer = false; remember(you.toString(), gem.toString()); lastAnswer = gem.toString(); newTurn = true; lastActive = System.currentTimeMillis(); if (playQ.isEmpty() && !speaking) answerDone(); });
         } catch (Exception ignored) { }
     }
 
@@ -934,7 +938,7 @@ public final class AiChat extends Service {
 
     private void endChat() {
         if (!chatting) return;
-        chatting = false; ready = false; speaking = false; talking = false; activityOpen = false; pendingTalk = false; autoEnd = false;
+        chatting = false; ready = false; speaking = false; talking = false; activityOpen = false; pendingTalk = false; autoEnd = false; awaitingAnswer = false;
         duckOff();
         if (control != null) new Thread(() -> control.resumeAfterListening()).start();
         main.removeCallbacks(hideLater);
