@@ -46,6 +46,19 @@ public class GhostActivity extends Activity {
     static final String SHARE = "share";
     private String shareHash;   // sent once with the next # change, then cleared
     static final String AREAS = "areas", ACTION_STOPPED = "com.airodynamic.adas.GHOST_STOPPED";
+    /** (Air 2026-11-28) the AI chat box and the small Ghost Race window never sit on the same side: Ghost Race tells
+     *  where it is (SLOT: 0 big, 1 / 2 small, -1 closed); the AI box asks it to move (MOVE) or asks where it is (ASK) */
+    static final String ACTION_SLOT = "com.airodynamic.adas.GHOST_SLOT", ACTION_MOVE = "com.airodynamic.adas.GHOST_MOVE",
+            ACTION_ASK = "com.airodynamic.adas.GHOST_ASK";
+    private void tellSlot(int m) { try { sendBroadcast(new Intent(ACTION_SLOT).setPackage(getPackageName()).putExtra("mode", m)); } catch (Throwable ignored) { } }
+    private final android.content.BroadcastReceiver slotRx = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            if (ACTION_MOVE.equals(i.getAction())) {
+                int to = i.getIntExtra("slot", 0);
+                if (mode != 0 && (to == 1 || to == 2) && to != mode) { mode = to; place(); }
+            } else tellSlot(mode);
+        }
+    };
     /**
      * @param areas screen boxes {x, y, w, h} x3: big (windows 1+2), window 1, window 2. Ghost Race runs in its own
      *              task, so going Home or opening another app never ends it: it keeps recording (user, 2026-11-13).
@@ -91,6 +104,7 @@ public class GhostActivity extends Activity {
         bEnlarge.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         bMove.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         rec.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
+        tellSlot(mode);
         bMove.setText(mode == 1 ? "→ 2" : "1 ←");
         FrameLayout.LayoutParams ml = (FrameLayout.LayoutParams) bMove.getLayoutParams();
         ml.gravity = Gravity.BOTTOM | (mode == 1 ? Gravity.END : Gravity.START);
@@ -196,6 +210,9 @@ public class GhostActivity extends Activity {
             gecko = new GeckoGhost(this, baseUrl, density);
             registerReceiver(themeRx, new android.content.IntentFilter(ACTION_THEME));
             registerReceiver(hideRx, new android.content.IntentFilter(ACTION_HIDE));
+            android.content.IntentFilter sf = new android.content.IntentFilter(ACTION_MOVE);
+            sf.addAction(ACTION_ASK);
+            registerReceiver(slotRx, sf);
             root.addView(gecko.view(), new FrameLayout.LayoutParams(-1, -1));
         } catch (Throwable t) {
             TextView err = Ui.text(this, "Firefox engine didn't start (" + t.getClass().getSimpleName() + ")\n"
@@ -290,6 +307,8 @@ public class GhostActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        tellSlot(-1);
+        try { unregisterReceiver(slotRx); } catch (Exception ignored) { }
         try { unregisterReceiver(themeRx); } catch (Exception ignored) { }
         try { unregisterReceiver(hideRx); } catch (Exception ignored) { }
         if (netCb != null) try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception ignored) { }

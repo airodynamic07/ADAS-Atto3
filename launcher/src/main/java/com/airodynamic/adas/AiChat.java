@@ -57,7 +57,7 @@ public final class AiChat extends Service {
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private volatile boolean alive, muted, speaking;
+    private volatile boolean alive, speaking;
     static volatile boolean chatting;
     private Thread wakeThread;
     private org.vosk.Model model;
@@ -87,6 +87,11 @@ public final class AiChat extends Service {
             registerReceiver(wokeUp, f);
         } catch (Throwable ignored) { }
         main.postDelayed(this::showArm, 4000);
+        try {
+            android.content.IntentFilter gf = new android.content.IntentFilter(GhostActivity.ACTION_SLOT);
+            registerReceiver(ghostRx, gf);
+            sendBroadcast(new Intent(GhostActivity.ACTION_ASK).setPackage(getPackageName()));
+        } catch (Throwable ignored) { }
         startWake();
     }
 
@@ -120,6 +125,9 @@ public final class AiChat extends Service {
     /** Never close while someone is still talking (Air 2026-11-22: "I'm still talking and it closes"). */
     private void closeWhenQuiet() {
         if (System.currentTimeMillis() - lastWordsAt < 3000) { main.postDelayed(this::closeWhenQuiet, 1000); return; }
+        // (Air 2026-11-28) keep listening: never closes, just listens afresh; translate: waits for the next press
+        if (listenMode()) { restartListen(); return; }
+        if (translating()) { goIdle(); return; }
         if (!prefs.aiAutoClose()) { goIdle(); return; }   // (Air 2026-11-26) stays open: closed only by ✕, double press or "ปิดระบบ"
         endChat();
     }
@@ -136,7 +144,8 @@ public final class AiChat extends Service {
         talking = false; wakeTurn = false;
         main.post(resumeMusic);
         duckOff();
-        look(C_ANSWER, "waiting · say \"" + prefs.wakeWord() + "\" or press the mic · ✕ or \"ปิดระบบ\" closes");
+        look(C_ANSWER, translating() ? pairText() + " · press the wheel mic, talk, press again"
+                : "waiting · say \"" + prefs.wakeWord() + "\" or press the mic · ✕ or \"ปิดระบบ\" closes");
     }
     private boolean silentStart;   // listening again after an answer: no beep
 
@@ -240,6 +249,9 @@ public final class AiChat extends Service {
 
     private void listenAgain() {
         if (talking || !chatting || speaking || !playQ.isEmpty()) return;
+        if (translating()) { duckOff(); look(C_ANSWER, pairText() + " · press the wheel mic, talk, press again"); return; }   // walkie-talkie only
+        if (picking && !askedQuestion()) { duckOff(); look(C_ANSWER, "tap 2 languages, or press the mic and say them"); return; }
+        if (listenMode()) { listenTurn(); return; }
         // (Air 2026-11-22: "ค่ะ ค่ะ ค่ะ" — its own voice came back through the microphone) after a plain answer it only
         // listens again when Settings says so; after a question it does (to hear the answer)
         if (!askedQuestion()) {   // the old "keep listening after every answer" is gone for good (Air 2026-11-22)
@@ -358,6 +370,7 @@ public final class AiChat extends Service {
         try { unregisterReceiver(wokeUp); } catch (Throwable ignored) { }
         hideArm();
         wakeState = "off"; micLevel = -1;
+        try { unregisterReceiver(ghostRx); } catch (Throwable ignored) { }
         endChat();
         if (wakeThread != null) wakeThread.interrupt();
         super.onDestroy();
@@ -510,12 +523,15 @@ public final class AiChat extends Service {
         if (chatting || !alive) return;
         String key = prefs.aiKey();
         if (key.isEmpty()) { status("Natee chat: add your Gemini API key in Settings → AI chat"); return; }
-        chatting = true; muted = false; ready = false; retries = 0;
+        chatting = true; ready = false; retries = 0; picking = false;
         talking = false; activityOpen = false; pendingTalk = true;
         duckOn();
         lastActive = System.currentTimeMillis();
         you.setLength(0); gem.setLength(0); newTurn = true; lastAction = "";
+        askPair = false; pickFirst = null;
         showBubble();
+        // translate remembered but no languages yet: she asks for them first
+        if ("translate".equals(prefs.aiMode()) && pair() == null) { picking = true; askPair = true; pendingTalk = false; refreshModes(); showPicker(true); }
         setState("connecting…");
         beep();
         AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -584,6 +600,18 @@ public final class AiChat extends Service {
                         .put("voice", new JSONObject().put("type", "string").put("description", "female calm, female bright, male deep or male lively"))
                         .put("name", new JSONObject().put("type", "string").put("description", "your new name, any language"))
                         .put("wake_word", new JSONObject().put("type", "string").put("description", "one or two English words the driver says to call you")))));
+        tools.getJSONObject(0).getJSONArray("functionDeclarations").put(new JSONObject().put("name", "set_ai_mode")
+                .put("description", "Switch this chat's mode: normal (as usual), keep_listening (the box stays open and you always listen and answer, until the driver says close or double presses), or translate (you only translate between two languages, walkie-talkie). For translate you need both languages: if the driver didn't name them, ask which two first, then call this with both.")
+                .put("parameters", new JSONObject().put("type", "object").put("properties", new JSONObject()
+                        .put("mode", new JSONObject().put("type", "string").put("description", "normal, keep_listening or translate"))
+                        .put("language1", new JSONObject().put("type", "string").put("description", "translate: first language in English, e.g. English"))
+                        .put("language2", new JSONObject().put("type", "string").put("description", "translate: second language in English, e.g. Thai")))
+                        .put("required", new JSONArray().put("mode"))));
+        tools.getJSONObject(0).getJSONArray("functionDeclarations").put(new JSONObject().put("name", "chat_box_side")
+                .put("description", "Move this chat box to the left or right window on the screen (e.g. 'move chat box left', 'ย้ายแชทไปขวา').")
+                .put("parameters", new JSONObject().put("type", "object").put("properties", new JSONObject()
+                        .put("side", new JSONObject().put("type", "string").put("description", "left or right")))
+                        .put("required", new JSONArray().put("side"))));
         tools.getJSONObject(0).getJSONArray("functionDeclarations").put(new JSONObject().put("name", "close_chat")
                 .put("description", "Close this chat when the driver asks to close, stop or end it (e.g. 'close Natee chat', 'ปิดแชท'). Say a short goodbye first."));
         return tools;
@@ -592,6 +620,7 @@ public final class AiChat extends Service {
     // ---- memory (Air 2026-11-26: "remember everything we talk about"): today's conversation is kept on the head unit
     // and given to Gemini again whenever it connects (it ends a voice session after some minutes, or the chat closes)
     private void remember(String said, String answer) {
+        if ("translate".equals(sessionKind)) return;   // translations aren't conversations with her
         said = said.trim(); answer = answer.trim();
         if (said.isEmpty() && answer.isEmpty()) return;
         android.content.SharedPreferences m = getSharedPreferences("ai_memory", MODE_PRIVATE);
@@ -619,6 +648,8 @@ public final class AiChat extends Service {
     }
 
     private String setupJson(String model, boolean quickEnd) {
+        sessionKind = wantKind();
+        if ("translate".equals(sessionKind)) return translateSetup(model, quickEnd);
         try {
             String lang = prefs.aiLang();
             String li = "en".equals(lang) ? "Always answer in English." : "th".equals(lang) ? "Always answer in Thai." :
@@ -648,7 +679,10 @@ public final class AiChat extends Service {
                             + " If what you hear is only noise, music, silence or no clear words, do not answer at all: stay silent."
                             + " Don't ask \"anything else?\" after every answer."
                             + " \"ปิดระบบ\", \"close system\" or \"close the system\" ALWAYS means close this chat (call close_chat), never the A/C or anything in the car. Never switch the A/C off."
-                            + " Open, close or stop the SUNSHADE or the SUNROOF straight away when asked: never ask the driver to confirm first. The sunshade is the cloth under the glass; the sunroof is the glass itself: never mix them up. " + li + memory())));
+                            + " Open, close or stop the SUNSHADE or the SUNROOF straight away when asked: never ask the driver to confirm first. The sunshade is the cloth under the glass; the sunroof is the glass itself: never mix them up."
+                            + " This chat has modes the driver can switch by voice (set_ai_mode): normal, keep listening, translate. The chat box can be moved left or right (chat_box_side)."
+                            + ("listen".equals(sessionKind) ? " KEEP-LISTENING MODE IS ON: the microphone is always open. Answer only what is said to you; if people are talking to each other, on the phone, or it is radio or song lyrics, stay completely silent." : "")
+                            + " " + li + memory())));
             JSONObject setup = new JSONObject().put("model", model).put("generationConfig", gen).put("systemInstruction", sys)
                     .put("inputAudioTranscription", new JSONObject()).put("outputAudioTranscription", new JSONObject())
                     .put("tools", quickEnd ? withSearch(withClose(CarControl.tools())) : withClose(CarControl.tools()));
@@ -683,6 +717,9 @@ public final class AiChat extends Service {
                     // "close <any spelling of Natee> chat" / "ปิด…แชท" (the name is written differently each time)
                     boolean close = all.matches("(?s).*\\bclose\\b.{0,20}\\bchat\\b.*") || all.matches("(?s).*ปิด.{0,20}แชท.*")
                             || all.contains("bye natee") || all.contains("ปิดนที") || all.contains("ปิด นที");
+                    // (Air 2026-11-28) keep listening ends with a plain "close" too
+                    String bare = all.trim().replaceAll("[\\s.,!?]+", " ").trim();
+                    if (listenMode() && (bare.equals("close") || bare.equals("ปิด") || bare.equals("close please") || bare.equals("ปิดเลย"))) close = true;
                     if (close) main.postDelayed(this::endChat, 1500);
                     // (Air 2026-11-24) "ปิดระบบ" / "close the system" closes it too, but only when it ends what was said
                     // ("ปิดระบบแอร์" is the A/C, not the chat): checked again a moment later
@@ -727,6 +764,13 @@ public final class AiChat extends Service {
                 JSONObject r;
                 if ("close_chat".equals(name)) { r = new JSONObject().put("ok", true).put("result", "closing"); main.postDelayed(this::endChat, 2500); }
                 else if ("set_assistant".equals(name)) r = setAssistant(args == null ? new JSONObject() : args);
+                else if ("set_ai_mode".equals(name)) r = setModeTool(args == null ? new JSONObject() : args);
+                else if ("chat_box_side".equals(name)) {
+                    String sd = args == null ? "" : args.optString("side", "").toLowerCase(java.util.Locale.US);
+                    final boolean toLeft = sd.contains("left") || sd.contains("ซ้าย");
+                    main.post(() -> moveTo(toLeft));
+                    r = new JSONObject().put("ok", true).put("result", "chat box moved to the " + (toLeft ? "left" : "right"));
+                }
                 else r = control.run(name, args == null ? new JSONObject() : args);
                 if (!"get_car_info".equals(name)) main.post(() -> { lastAction = name.replace('_', ' ') + ": " + r.optString("result"); showText(); });
                 out.put(new JSONObject().put("id", fc.optString("id")).put("name", name).put("response", r));
@@ -773,7 +817,7 @@ public final class AiChat extends Service {
         if (!chatting) return;
         ready = true;
         retries = 0;
-        if (micThread != null && micThread.isAlive()) { setState("connected"); if (pendingTalk) { pendingTalk = false; startTalk(); } return; }   // reconnected
+        if (micThread != null && micThread.isAlive()) { setState("connected"); if (pendingTalk) { pendingTalk = false; startTalk(); } afterReady(); return; }   // reconnected
         setState("connected");
         lastActive = System.currentTimeMillis();
         // (Air 2026-11-28: her voice sounded hoarse / crackly) a bigger buffer, so a busy head unit never runs it dry
@@ -851,7 +895,7 @@ public final class AiChat extends Service {
                             }
                         } catch (Throwable ignored) { }
                     }
-                    if (!talking || muted || s == null) { pre.clear(); continue; }
+                    if (!talking || s == null) { pre.clear(); continue; }
                     if (!activityOpen) {
                         pre.addLast(msg);
                         if (pre.size() > 3) pre.removeFirst();
@@ -869,7 +913,7 @@ public final class AiChat extends Service {
                     s.send(msg);
                     if (!byPress) {   // wake word / listening again: no press will come, so words decide
                         long now = System.currentTimeMillis();
-                        if (wordsThisTurn ? now - lastWordsAt > 1800 : now - openedAt > 6000) { main.post(this::finishTalk); continue; }
+                        if (wordsThisTurn ? now - lastWordsAt > (listenMode() ? 1000 : 1800) : now - openedAt > 6000) { main.post(this::finishTalk); continue; }
                         if (now - openedAt > 20_000) { main.post(this::finishTalk); continue; }
                     }
                     if (byPress ? someVoice : loud) {
@@ -877,7 +921,7 @@ public final class AiChat extends Service {
                         lastVoiceAt = System.currentTimeMillis();
                     }
                     // 2 s quiet after your voice = finished (or press the mic); never before any voice was heard
-                    else if (lastVoiceAt > 0 && System.currentTimeMillis() - lastVoiceAt > 2000) main.post(this::finishTalk);
+                    else if (lastVoiceAt > 0 && System.currentTimeMillis() - lastVoiceAt > 2000 && !(byPress && translating())) main.post(this::finishTalk);   // translate: only the second press finishes
                 }
                 if (wakeR != null) try { wakeR.close(); } catch (Throwable ignored) { }
             } catch (Throwable ignored) {
@@ -885,6 +929,7 @@ public final class AiChat extends Service {
         }, "natee-mic");
         micThread.start();
         if (pendingTalk) { pendingTalk = false; startTalk(); }
+        afterReady();
     }
 
     // ---- music at half volume while the chat is open (Air 2026-11-26). Her voice shares the music volume, so it is
@@ -968,7 +1013,7 @@ public final class AiChat extends Service {
     private final Runnable levelTick = new Runnable() {
         @Override public void run() {
             if (levelBar == null || bubble == null) return;
-            float want = talking && !muted ? Math.min(1f, Math.max(0, micLevel) / 60f) : 0f;
+            float want = talking ? Math.min(1f, Math.max(0, micLevel) / 60f) : 0f;
             shownLevel += (want - shownLevel) * 0.5f;   // quick but not jumpy
             View parent = (View) levelBar.getParent();
             int w = parent == null ? 0 : (int) (parent.getWidth() * shownLevel);
@@ -1011,14 +1056,24 @@ public final class AiChat extends Service {
         head.addView(name);
         stateV = Ui.text(this, "", 14, 0xFF9FB0D0, false);
         head.addView(stateV, new LinearLayout.LayoutParams(0, -2, 1f));
-        android.widget.Button mute = Ui.chip(this, "🔇 Mute", false, th, null);
-        mute.setOnClickListener(v -> { muted = !muted; mute.setText(muted ? "🎤 Unmute" : "🔇 Mute"); setState(muted ? "muted" : "ready"); });
-        head.addView(mute, new LinearLayout.LayoutParams(-2, Ui.dp(this, 40)));
         android.widget.Button close = Ui.chip(this, "✕", false, th, v -> endChat());
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 40));
         cl.leftMargin = Ui.dp(this, 6);
         head.addView(close, cl);
         box.addView(head);
+        // (Air 2026-11-28) the three modes, and the language picker for translate
+        modesRow = new LinearLayout(this);
+        modesRow.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.HorizontalScrollView msc = new android.widget.HorizontalScrollView(this);
+        msc.setHorizontalScrollBarEnabled(false);
+        msc.addView(modesRow);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, -2);
+        ml.topMargin = Ui.dp(this, 6);
+        box.addView(msc, ml);
+        pickBox = new LinearLayout(this);
+        pickBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(pickBox, new LinearLayout.LayoutParams(-1, -2));
+        refreshModes();
         // live sound bar (Air 2026-11-22): moves with your voice the moment the microphone hears it
         android.widget.FrameLayout barBox = new android.widget.FrameLayout(this);
         barBox.setBackground(Ui.round(0x33FFFFFF, 0, 4, this));
@@ -1041,32 +1096,297 @@ public final class AiChat extends Service {
         talkScroll = new android.widget.ScrollView(this);
         talkScroll.addView(talk);
         box.addView(talkScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView hint = Ui.text(this, "press the wheel mic to talk, again when you've finished (or pause 2 s) · double press or ✕ closes", 12, 0xFF9FB0D0, false);
-        hint.setPadding(0, Ui.dp(this, 8), 0, 0);
-        box.addView(hint);
+        // bottom: the hint, and the move button in the corner towards the other window (like Ghost Race's → 2 / 1 ←)
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        moveL = Ui.chip(this, "←", false, th, v -> moveTo(true));
+        moveR = Ui.chip(this, "→", false, th, v -> moveTo(false));
+        hintV = Ui.text(this, "", 12, 0xFF9FB0D0, false);
+        hintV.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        bottom.addView(moveL, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 40)));
+        bottom.addView(hintV, new LinearLayout.LayoutParams(0, -2, 1f));
+        bottom.addView(moveR, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 40)));
+        LinearLayout.LayoutParams bol = new LinearLayout.LayoutParams(-1, -2);
+        bol.topMargin = Ui.dp(this, 6);
+        box.addView(bottom, bol);
+        updateHint();
         try {
             WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
             @SuppressWarnings("deprecation") int type = WindowManager.LayoutParams.TYPE_PHONE;
             // same size and place as the launcher's Engine Sound window (Air 2026-11-22); before it's known: centred
             android.content.SharedPreferences r = getSharedPreferences("chat_box", MODE_PRIVATE);
             int w = r.getInt("w", Ui.dp(this, 520)), h = r.getInt("h", Ui.dp(this, 360));
+            // keep clear of a small Ghost Race window: the box takes the other side
+            if (ghostMode == slot()) prefs.setAiSlot(3 - ghostMode);
+            int[] sr = slotRect(slot());
+            if (sr != null) { w = sr[2]; h = sr[3]; }
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h, type,
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);   // screen coordinates, like the Engine Sound window it covers (Air 2026-11-26: it sat lower, over the graph)
-            if (r.contains("x")) { lp.gravity = Gravity.TOP | Gravity.START; lp.x = r.getInt("x", 0); lp.y = r.getInt("y", 0); }
+            if (sr != null) { lp.gravity = Gravity.TOP | Gravity.START; lp.x = sr[0]; lp.y = sr[1]; }
+            else if (r.contains("x")) { lp.gravity = Gravity.TOP | Gravity.START; lp.x = r.getInt("x", 0); lp.y = r.getInt("y", 0); }
             else { lp.gravity = Gravity.CENTER; }
             wm.addView(box, lp);
             bubble = box;
+            bubbleLp = lp;
+            updateMoveButtons();
         } catch (Throwable e) {
             status("Gemini is listening (the chat bubble couldn't be shown)");
         }
+    }
+
+
+    // ---------------- modes (Air 2026-11-28): normal · keep listening · translate ----------------
+    private volatile String sessionKind = "normal";
+    private volatile boolean picking;      // translate chosen, the two languages not yet
+    private String pickFirst;
+    private LinearLayout modesRow, pickBox;
+    private TextView hintV;
+    private android.widget.Button moveL, moveR;
+    private WindowManager.LayoutParams bubbleLp;
+    private volatile int ghostMode = -1;   // Ghost Race: -1 closed, 0 big, 1 / 2 small in that window
+
+    private boolean listenMode() { return "listen".equals(prefs.aiMode()); }
+    private boolean translating() { return "translate".equals(sessionKind) && !picking; }
+    private String[] pair() {
+        String[] p = prefs.trPair().split("\\|");
+        return p.length == 2 && !p[0].isEmpty() && !p[1].isEmpty() ? p : null;
+    }
+    private String pairText() { String[] p = pair(); return p == null ? "translate" : p[0] + " ⇄ " + p[1]; }
+    /** which instructions the session needs now */
+    private String wantKind() {
+        String m = prefs.aiMode();
+        if ("translate".equals(m)) return !picking && pair() != null ? "translate" : "normal";
+        return "listen".equals(m) ? "listen" : "normal";
+    }
+
+    /** a fresh connection with the right instructions (what was said today is remembered) */
+    private void reconnectIfNeeded() {
+        if (!chatting || wantKind().equals(sessionKind)) { afterReady(); return; }
+        main.removeCallbacks(noAnswer); main.removeCallbacks(hideLater);
+        if (activityOpen) { activityOpen = false; dropReply = true; }
+        talking = false; wakeTurn = false;
+        playQ.clear();
+        WebSocket s = ws;
+        if (s != null && ready) { retries = 0; s.close(1000, "mode"); setState("switching…"); }
+    }
+
+    /** after (re)connecting: what this mode does first */
+    private void afterReady() {
+        if (!chatting || !ready) return;
+        if (!wantKind().equals(sessionKind)) { reconnectIfNeeded(); return; }   // the mode changed while it was connecting
+        updateHint(); refreshModes();
+        if (askPair && !"translate".equals(sessionKind)) {
+            askPair = false;
+            WebSocket s = ws;
+            try {
+                if (s != null) s.send(new JSONObject().put("clientContent", new JSONObject().put("turns", new JSONArray().put(new JSONObject()
+                        .put("role", "user").put("parts", new JSONArray().put(new JSONObject().put("text",
+                                "[The driver switched to translate mode. Ask in one short sentence which two languages to translate between. When they answer, call set_ai_mode with mode translate and both languages.]")))))
+                        .put("turnComplete", true)).toString());
+            } catch (Exception ignored) { }
+            return;
+        }
+        if ("translate".equals(sessionKind)) { if (!talking) look(C_ANSWER, pairText() + " · press the wheel mic, talk, press again"); return; }
+        if ("listen".equals(sessionKind) && !talking && !speaking && playQ.isEmpty()) listenTurn();
+    }
+    private boolean askPair;
+
+    /** keep listening, nothing said for a while: start a fresh turn without turning the music up and down */
+    private void restartListen() {
+        if (!chatting) return;
+        main.removeCallbacks(noAnswer);
+        if (activityOpen) {
+            activityOpen = false; dropReply = true;
+            WebSocket s = ws;
+            if (s != null && manual) s.send("{\"realtimeInput\":{\"activityEnd\":{}}}");
+        }
+        talking = false; wakeTurn = false;
+        listenTurn();
+    }
+
+    /** keep listening: a new turn that ends by itself 1 s after you stop */
+    private void listenTurn() {
+        if (!chatting || talking || speaking) return;
+        silentStart = true; byPress = false; autoEnd = true; wakeTurn = true;
+        startTalk();
+        look(C_LISTEN, "keep listening · just talk");
+        main.removeCallbacks(noAnswer);
+        main.postDelayed(noAnswer, 15_000);
+    }
+
+    /** a mode button, or her set_ai_mode */
+    private void setMode(String m) {
+        if (!chatting) return;
+        prefs.setAiMode(m);
+        picking = false; pickFirst = null;
+        if ("translate".equals(m)) { startPicking(); return; }
+        showPicker(false);
+        refreshModes();
+        if (!"listen".equals(m) && talking && wakeTurn && !activityOpen) goIdle();
+        reconnectIfNeeded();
+    }
+
+    /** translate: the two languages first, by tapping or by voice */
+    private void startPicking() {
+        picking = true; pickFirst = null;
+        refreshModes(); showPicker(true);
+        look(C_ANSWER, "which two languages? tap them, or say them");
+        askPair = true;
+        if (wantKind().equals(sessionKind)) afterReady(); else reconnectIfNeeded();
+    }
+
+    private void pairChosen(String a, String b) {
+        prefs.setTrPair(a, b);
+        prefs.setAiMode("translate");
+        picking = false; askPair = false; pickFirst = null;
+        showPicker(false); refreshModes();
+        if (talking) goIdle();
+        reconnectIfNeeded();
+    }
+
+    private JSONObject setModeTool(JSONObject a) throws Exception {
+        String m = a.optString("mode", "").toLowerCase(java.util.Locale.US);
+        final String mode = m.contains("trans") || m.contains("แปล") ? "translate" : m.contains("listen") || m.contains("ฟัง") ? "listen" : "normal";
+        if ("translate".equals(mode)) {
+            String l1 = a.optString("language1", "").trim(), l2 = a.optString("language2", "").trim();
+            if (l1.isEmpty() || l2.isEmpty()) {
+                main.post(() -> { prefs.setAiMode("translate"); picking = true; refreshModes(); showPicker(true); });
+                return new JSONObject().put("ok", false).put("result", "ask the driver which two languages, then call set_ai_mode again with both");
+            }
+            final String x = cap(l1), y = cap(l2);
+            main.postDelayed(() -> pairChosen(x, y), 3500);   // after she has said OK
+            return new JSONObject().put("ok", true).put("result", "translate mode " + x + " and " + y + " starts in a few seconds: the driver presses the wheel mic, talks, presses again");
+        }
+        main.postDelayed(() -> setMode(mode), 3500);
+        return new JSONObject().put("ok", true).put("result", ("listen".equals(mode) ? "keep listening mode" : "normal mode") + " in a few seconds");
+    }
+    private static String cap(String t) { return t.isEmpty() ? t : Character.toUpperCase(t.charAt(0)) + t.substring(1); }
+
+    private static final String[][] LANGS = {{"English", "English"}, {"Thai", "ไทย"}, {"Chinese", "中文"}, {"Japanese", "日本語"},
+            {"Korean", "한국어"}, {"Lao", "ລາວ"}, {"Burmese", "မြန်မာ"}, {"Khmer", "ខ្មែរ"}, {"Vietnamese", "Tiếng Việt"}, {"Malay", "Melayu"},
+            {"Indonesian", "Indonesia"}, {"Hindi", "हिन्दी"}, {"French", "Français"}, {"German", "Deutsch"}, {"Spanish", "Español"},
+            {"Russian", "Русский"}, {"Arabic", "العربية"}};
+
+    private void refreshModes() {
+        if (modesRow == null) return;
+        Theme th = prefs.theme();
+        modesRow.removeAllViews();
+        String m = prefs.aiMode();
+        String[][] ms = {{"normal", "💬 Normal"}, {"listen", "👂 Keep listening"}, {"translate", "🌐 Translate"}};
+        for (String[] x : ms) {
+            android.widget.Button b = Ui.chip(this, x[1], x[0].equals(m), th, v -> setMode(x[0]));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 40));
+            lp.rightMargin = Ui.dp(this, 6);
+            modesRow.addView(b, lp);
+        }
+        if ("translate".equals(m) && !picking && pair() != null) {
+            android.widget.Button b = Ui.chip(this, pairText(), true, th, v -> startPicking());
+            modesRow.addView(b, new LinearLayout.LayoutParams(-2, Ui.dp(this, 40)));
+        }
+        if (bubbleBg != null && "translate".equals(m)) bubbleBg.setStroke(Ui.dp(this, 4), C_REPEAT);
+    }
+
+    private void showPicker(boolean on) {
+        if (pickBox == null) return;
+        pickBox.removeAllViews();
+        if (!on) return;
+        Theme th = prefs.theme();
+        pickBox.addView(Ui.text(this, pickFirst == null ? "Tap the first language" : pickFirst + " ⇄ … tap the second language", 14, 0xFFFF8A1F, true));
+        android.widget.HorizontalScrollView sc = new android.widget.HorizontalScrollView(this);
+        LinearLayout row = new LinearLayout(this);
+        for (String[] l : LANGS) {
+            android.widget.Button b = Ui.chip(this, l[1], l[0].equals(pickFirst), th, v -> {
+                if (pickFirst == null) { pickFirst = l[0]; showPicker(true); }
+                else if (!pickFirst.equals(l[0])) pairChosen(pickFirst, l[0]);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 40));
+            lp.rightMargin = Ui.dp(this, 6);
+            row.addView(b, lp);
+        }
+        sc.addView(row);
+        pickBox.addView(sc);
+    }
+
+    private void updateHint() {
+        if (hintV == null) return;
+        String m = prefs.aiMode();
+        hintV.setText("listen".equals(m) ? "always listening · answers 1 s after you stop · say \"close\" or double press to end"
+                : "translate".equals(m) ? "press the wheel mic, talk, press again = translate · ✕ or double press closes"
+                : "press the wheel mic to talk · double press or ✕ closes");
+    }
+
+    // ---------------- left / right (Air 2026-11-28) ----------------
+    private int slot() { int s = prefs.aiSlot(); return s == 1 ? 1 : 2; }
+    /** {x, y, w, h} of window 1 (Info) or 2 (Engine Sound), as the launcher last laid them out */
+    private int[] slotRect(int s) {
+        android.content.SharedPreferences r = getSharedPreferences("chat_box", MODE_PRIVATE);
+        String k = s == 1 ? "1" : "";
+        if (!r.contains("x" + k)) return null;
+        return new int[]{r.getInt("x" + k, 0), r.getInt("y" + k, 0), r.getInt("w" + k, 0), r.getInt("h" + k, 0)};
+    }
+    private boolean onLeft() {
+        int[] a = slotRect(slot()), b = slotRect(3 - slot());
+        return a != null && b != null && a[0] < b[0];
+    }
+    private void moveTo(boolean left) {
+        int[] one = slotRect(1), two = slotRect(2);
+        if (one == null || two == null) return;
+        int to = (one[0] < two[0]) == left ? 1 : 2;
+        if (to == slot()) { placeBubble(); return; }
+        prefs.setAiSlot(to);
+        // a small Ghost Race window on that side swaps over to the other one
+        if (ghostMode == to) try { sendBroadcast(new Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("slot", 3 - to)); } catch (Throwable ignored) { }
+        placeBubble();
+    }
+    private void placeBubble() {
+        if (bubble == null || bubbleLp == null) return;
+        int[] r = slotRect(slot());
+        if (r == null) return;
+        bubbleLp.gravity = Gravity.TOP | Gravity.START;
+        bubbleLp.x = r[0]; bubbleLp.y = r[1]; bubbleLp.width = r[2]; bubbleLp.height = r[3];
+        try { ((WindowManager) getSystemService(WINDOW_SERVICE)).updateViewLayout(bubble, bubbleLp); } catch (Throwable ignored) { }
+        updateMoveButtons();
+    }
+    private void updateMoveButtons() {
+        if (moveL == null) return;
+        boolean known = slotRect(1) != null && slotRect(2) != null, left = onLeft();
+        moveR.setVisibility(known && left ? View.VISIBLE : View.GONE);    // on the left: → at the bottom right
+        moveL.setVisibility(known && !left ? View.VISIBLE : View.GONE);   // on the right: ← at the bottom left
+    }
+    private final android.content.BroadcastReceiver ghostRx = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            ghostMode = i.getIntExtra("mode", -1);
+            // Ghost Race moved onto the box's side: the box goes to the other one
+            if ((ghostMode == 1 || ghostMode == 2) && ghostMode == slot()) { prefs.setAiSlot(3 - ghostMode); placeBubble(); }
+        }
+    };
+
+    private String translateSetup(String model, boolean quickEnd) {
+        try {
+            String[] p = pair();
+            String a = p[0], b = p[1];
+            JSONObject voice = new JSONObject().put("prebuiltVoiceConfig", new JSONObject().put("voiceName", prefs.aiVoice()));
+            JSONObject gen = new JSONObject().put("responseModalities", new JSONArray().put("AUDIO"))
+                    .put("speechConfig", new JSONObject().put("voiceConfig", voice));
+            JSONObject sys = new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text",
+                    "You are a live interpreter between " + a + " and " + b + ", nothing else. When you hear " + a + ", say the same thing in " + b
+                            + ". When you hear " + b + ", say the same thing in " + a + ". Say ONLY the translation, in the first person, exactly as meant:"
+                            + " no introductions, no comments, no answers to questions (a question is translated as a question), no 'he says'."
+                            + " Keep names, numbers and places. If you hear only noise or music, say nothing.")));
+            JSONObject setup = new JSONObject().put("model", model).put("generationConfig", gen).put("systemInstruction", sys)
+                    .put("inputAudioTranscription", new JSONObject()).put("outputAudioTranscription", new JSONObject());
+            if (quickEnd) setup.put("realtimeInputConfig", new JSONObject().put("automaticActivityDetection", new JSONObject().put("disabled", true)));
+            return new JSONObject().put("setup", setup).toString();
+        } catch (Exception e) { return "{}"; }
     }
 
     private void hideBubble() {
         if (bubble == null) return;
         try { ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(bubble); } catch (Throwable ignored) { }
         bubble = null;
-        levelBar = null;
+        bubbleLp = null;
+        levelBar = null; modesRow = null; pickBox = null; hintV = null; moveL = null; moveR = null;
         main.removeCallbacks(levelTick);
     }
 
@@ -1076,13 +1396,13 @@ public final class AiChat extends Service {
         if (youV == null) return;
         android.text.SpannableStringBuilder a = new android.text.SpannableStringBuilder();
         if (you.length() > 0) {
-            a.append("You: ", new android.text.style.ForegroundColorSpan(0xFF9FB0D0), 0);
+            a.append(translating() ? "🎙 heard: " : "You: ", new android.text.style.ForegroundColorSpan(translating() ? 0xFFFF8A1F : 0xFF9FB0D0), 0);
             a.append(you.toString().trim());
         }
         youV.setText(a);
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         if (gem.length() > 0) {
-            b.append("Gemini: ", new android.text.style.ForegroundColorSpan(0xFFB388FF), 0);
+            b.append(translating() ? "🔊 said: " : "Gemini: ", new android.text.style.ForegroundColorSpan(translating() ? 0xFFFF8A1F : 0xFFB388FF), 0);
             b.append(gem.toString().trim());
         }
         if (lastAction.length() > 0) b.append(b.length() > 0 ? "\n" : "").append("✓ " + lastAction, new android.text.style.ForegroundColorSpan(0xFF2EE59D), 0);

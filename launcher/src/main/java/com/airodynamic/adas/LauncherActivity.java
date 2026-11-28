@@ -276,6 +276,14 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
             getSharedPreferences("chat_box", MODE_PRIVATE).edit().putInt("x", loc[0]).putInt("y", loc[1])
                     .putInt("w", v.getWidth()).putInt("h", v.getHeight()).apply();
         });
+        // (Air 2026-11-28) the AI box can also sit over the Info window: its place is kept too ("1" = Info, "2" = Engine Sound)
+        if (!wide) frames[2].addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (v.getWidth() <= 0) return;
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            getSharedPreferences("chat_box", MODE_PRIVATE).edit().putInt("x1", loc[0]).putInt("y1", loc[1])
+                    .putInt("w1", v.getWidth()).putInt("h1", v.getHeight()).apply();
+        });
         engineHost().addGhostClose(th);
         if (routeOpen && !wide) showRoute();   // stays open across a theme change
         if (historyOpen) showHistory();

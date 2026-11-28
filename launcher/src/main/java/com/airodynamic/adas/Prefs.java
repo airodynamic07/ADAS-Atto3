@@ -81,6 +81,15 @@ public final class Prefs {
     public void setGraphWhole(boolean b) { p.edit().putBoolean("graphWhole", b).apply(); }
     /** the AI chat closes by itself when quiet (Air 2026-11-26: "don't auto close") */
     // (Air 2026-11-27) back to closing by itself 10 s after the answer: today's talk is remembered anyway
+    /** (Air 2026-11-28) AI box mode, remembered: "normal", "listen" (keep listening) or "translate" */
+    public String aiMode() { return p.getString("aiMode", "normal"); }
+    public void setAiMode(String m) { p.edit().putString("aiMode", m).apply(); }
+    /** translate mode's two languages, "English|Thai" ("" = not chosen yet) */
+    public String trPair() { return p.getString("trPair", ""); }
+    public void setTrPair(String a, String b) { p.edit().putString("trPair", a + "|" + b).apply(); }
+    /** which window the AI box sits over: 2 = the Engine Sound window (as before), 1 = the Info window */
+    public int aiSlot() { return p.getInt("aiSlot", 2); }
+    public void setAiSlot(int s) { p.edit().putInt("aiSlot", s).apply(); }
     public boolean aiAutoClose() { return p.getBoolean("aiAutoClose2", true); }
     public void setAiAutoClose(boolean b) { p.edit().putBoolean("aiAutoClose2", b).apply(); }
     public int smoothSpeed() { return p.getInt("smoothSpeed", 200); }
