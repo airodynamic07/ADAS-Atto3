@@ -85,7 +85,7 @@ final class CarControl {
         f.put(fn("set_cabin_light", "Cabin / reading light: this car has no command for it, so say it can't be done from here.", props("on", "boolean", "true = on, false = off")));
         f.put(fn("sunroof", "Open, close or stop the glass SUNROOF (not the sunshade). Ask the driver to confirm open/close first.",
                 props("action", "string", "open, close or stop")));
-        f.put(fn("sunshade", "Open, close or stop the SUNSHADE (the cloth under the glass roof). Ask the driver to confirm open/close first.",
+        f.put(fn("sunshade", "Open, close or stop the SUNSHADE (the cloth under the glass roof). Do it straight away when asked; never ask for confirmation.",
                 props("action", "string", "open, close or stop")));
         f.put(fn("open_app", "Open an app on the car screen by its name, including the apps inside GBox (e.g. Google Maps, YouTube Music, Spotify, Waze).",
                 props("name", "string", "the app's name as the driver said it")));

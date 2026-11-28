@@ -637,7 +637,7 @@ public final class AiChat extends Service {
                             + " If what you hear is only noise, music, silence or no clear words, do not answer at all: stay silent."
                             + " Don't ask \"anything else?\" after every answer."
                             + " \"ปิดระบบ\", \"close system\" or \"close the system\" ALWAYS means close this chat (call close_chat), never the A/C or anything in the car. Never switch the A/C off."
-                            + " Before opening or closing the sunshade or the sunroof, ask the driver to confirm, and only call it after a yes. The sunshade is the cloth under the glass; the sunroof is the glass itself: never mix them up. " + li + memory())));
+                            + " Open, close or stop the SUNSHADE straight away when asked, with no confirmation question. Before opening or closing the glass SUNROOF, ask the driver to confirm, and only call it after a yes. The sunshade is the cloth under the glass; the sunroof is the glass itself: never mix them up. " + li + memory())));
             JSONObject setup = new JSONObject().put("model", model).put("generationConfig", gen).put("systemInstruction", sys)
                     .put("inputAudioTranscription", new JSONObject()).put("outputAudioTranscription", new JSONObject())
                     .put("tools", quickEnd ? withSearch(withClose(CarControl.tools())) : withClose(CarControl.tools()));
