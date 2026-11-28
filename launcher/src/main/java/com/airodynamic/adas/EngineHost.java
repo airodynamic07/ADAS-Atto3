@@ -391,7 +391,13 @@ public final class EngineHost {
     private String pendingShare;
     /** Start / stop the engine sound, the same as its Start engine button (voice, Air 2026-11-26). */
     public void engine(boolean on) {
-        js(engine, "(function(){var b=document.getElementById('start');if(b&&b.dataset.on==='" + (on ? "0" : "1") + "')b.click();})()");
+        // (Air 2026-11-28: "says started but it doesn't, sometimes") the first start loads the sounds and the button is
+        // disabled meanwhile, so a single tap could be lost: keep trying for up to 15 s until it really is on (or off)
+        String want = on ? "1" : "0";
+        js(engine, "(function(){var n=0;function go(){var b=document.getElementById('start');if(!b)return;"
+                + "if(b.dataset.on==='" + want + "')return;"
+                + "if(!b.disabled&&n%3===0)b.click();"
+                + "if(++n<30)setTimeout(go,500);}go();})()");
     }
 
     /** Picks an Engine Sound by its id, the same as tapping it in the list (voice, Air 2026-11-26). */

@@ -231,7 +231,7 @@ final class CarControl {
                 }
                 case "set_screen_brightness": return brightness(a.optString("level", ""));
                 case "split_screen": return split(a.optString("left", ""), a.optString("right", ""));
-                case "engine_sound": return voice(a.optBoolean("on", true) ? "engine_on" : "engine_off", a.optBoolean("on", true) ? "Engine Sound started" : "Engine Sound stopped");
+                case "engine_sound": return voice(a.optBoolean("on", true) ? "engine_on" : "engine_off", a.optBoolean("on", true) ? "Engine Sound is starting (the first start loads the sounds, a few seconds)" : "Engine Sound stopping");
                 case "ghost_race": {
                     String act = a.optString("action", "").toLowerCase(Locale.US);
                     String cmd = act.startsWith("fav") || act.contains("โปรด") ? "favorites" : act.contains("left") || act.startsWith("mini") ? "left" : act.contains("right") ? "right"
