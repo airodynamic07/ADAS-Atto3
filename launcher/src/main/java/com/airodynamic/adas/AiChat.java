@@ -186,7 +186,7 @@ public final class AiChat extends Service {
         heard = false; activityOpen = false; lastVoiceAt = 0;
         talking = true;
         look(C_LISTEN, "listening… speak now");
-        duckOn();   // (Air 2026-11-27) music down only while you talk and she answers
+        if (!speaking) duckTo(24); else duckOn();   // (Air 2026-11-27) music down only while you talk and she answers
         if (!silentStart) beep();
         silentStart = false;
         // (Air 2026-11-25: stuck on "listening… speak now" for ever) every turn has a way out: no words for a while = it closes
@@ -781,7 +781,7 @@ public final class AiChat extends Service {
                 try {
                     byte[] a = playQ.poll(200, TimeUnit.MILLISECONDS);
                     if (a == null) { if (speaking) { speaking = false; lastActive = System.currentTimeMillis(); main.post(this::answerDone); } continue; }
-                    if (!speaking) { speaking = true; main.post(() -> { main.removeCallbacks(hideLater); if (!talking) look(C_ANSWER, "answering…"); }); }
+                    if (!speaking) { speaking = true; main.post(() -> { main.removeCallbacks(hideLater); if (!talking) look(C_ANSWER, "answering…"); if (savedVol > 0) duckTo(10); }); }
                     AudioTrack t = track;
                     if (t != null) { if (voiceGain > 1.01f) louder(a, voiceGain); t.write(a, 0, a.length); }   // (2026-11-28) the big boost made her voice crackle
                 } catch (InterruptedException e) { return; } catch (Throwable ignored) { }
@@ -880,13 +880,14 @@ public final class AiChat extends Service {
     // the launcher asks Android to "duck" the other apps (music, YouTube) while she listens and talks. Her voice plays at
     // the normal media volume, as before.
     private android.media.AudioFocusRequest duckReq;
-    private void duckOn() {
-        if (savedVol > 0) return;
+    private void duckOn() { duckTo(speaking ? 10 : 24); }
+    /** (Air 2026-11-28: "with music I have to shout") the music goes down a lot while she LISTENS (about 24 dB, so the
+     *  microphone hears you, not the song), and back up to about 10 dB down while she SPEAKS, with her voice made louder by
+     *  the same amount. Back to normal when she has finished. */
+    private void duckTo(float wantDb) {
         try {
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-            // (Air 2026-11-28: the music didn't go down) the media volume goes down about 10 dB, and her voice is made
-            // louder by the same amount, with a smooth limiter, so she stays as loud as before
-            int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+            int cur = savedVol > 0 ? savedVol : am.getStreamVolume(AudioManager.STREAM_MUSIC);
             if (cur <= 2) return;
             int dev = android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
             try { android.media.AudioDeviceInfo[] outs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS); if (outs.length > 0) dev = outs[0].getType(); } catch (Throwable ignored) { }
@@ -897,14 +898,15 @@ public final class AiChat extends Service {
                     float d = d0 - am.getStreamVolumeDb(AudioManager.STREAM_MUSIC, v, dev);
                     if (Float.isNaN(d) || Float.isInfinite(d)) break;
                     to = v; db = d;
-                    if (d >= 10) break;
+                    if (d >= wantDb) break;
                 }
             } catch (Throwable ignored) { }
-            if (db <= 0) { to = Math.max(1, Math.round(cur * 0.7f)); db = 6; }   // the car can't say: a gentler step
+            if (db <= 0) { to = Math.max(1, Math.round(cur * (wantDb > 15 ? 0.4f : 0.7f))); db = wantDb > 15 ? 14 : 6; }   // the car can't say
             voiceGain = (float) Math.min(3.2, Math.pow(10, db / 20));
-            am.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0);
-            savedVol = cur; duckedVol = to;
-            getSharedPreferences("ai_duck", MODE_PRIVATE).edit().putInt("saved", cur).putInt("ducked", to).commit();
+            if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != to) am.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0);
+            if (savedVol <= 0) savedVol = cur;
+            duckedVol = to;
+            getSharedPreferences("ai_duck", MODE_PRIVATE).edit().putInt("saved", savedVol).putInt("ducked", to).commit();
         } catch (Throwable ignored) { }
     }
     private void duckOff() {
