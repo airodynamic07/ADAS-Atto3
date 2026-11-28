@@ -501,19 +501,30 @@ final class CarControl {
     }
 
     private JSONObject shade(String action) {
-        String a = action.toLowerCase(Locale.US);
-        // (Air 2026-11-22) the sunshade's OWN commands, found with Settings → Find car controls: voiceCtlSunshadePanel
-        // (voice codes, like the roof's: 1 open, 2 close, 4 stop). voiceCtlMoonRoof moved the GLASS roof: never used.
-        int code = a.startsWith("open") ? 1 : a.startsWith("close") ? 2 : a.startsWith("stop") ? 4 : -1;
+        String a = action.toLowerCase(Locale.US).trim();
+        // (Air 2026-11-22) the sunshade's OWN commands: voiceCtlSunshadePanel (1 open, 2 close, 4 stop)
+        int code = a.startsWith("open") || a.startsWith("เปิด") ? 1 : a.startsWith("close") || a.startsWith("ปิด") ? 2 : a.startsWith("stop") || a.startsWith("หยุด") ? 4 : -1;
         if (code < 0) return res(false, "say open, close or stop");
         Object before = call(BODY, "getSunroofWindowblindPosition");
         Object r = call(BODY, "voiceCtlSunshadePanel", code);
         if (code == 4 && r == MISSING) r = call(BODY, "setMoonRoofAndSunshadeStop");
         JSONObject o = answer(r, "sunshade " + (code == 1 ? "opening" : code == 2 ? "closing" : "stopped"));
-        try {
-            if (before instanceof Number) o.put("position_before", ((Number) before).intValue());
-            o.put("note", "first test of this command: if anything other than the sunshade moves, the driver says stop and tells Claude");
-        } catch (Exception ignored) { }
+        // (Air 2026-11-28: "she said open, it didn't") check the sunshade really moved; try once more if not
+        if (code != 4 && before instanceof Number) {
+            try {
+                Thread.sleep(2500);
+                Object after = call(BODY, "getSunroofWindowblindPosition");
+                if (after instanceof Number && ((Number) after).intValue() == ((Number) before).intValue()) {
+                    call(BODY, "voiceCtlSunshadePanel", code);
+                    Thread.sleep(2500);
+                    after = call(BODY, "getSunroofWindowblindPosition");
+                }
+                boolean moved = after instanceof Number && ((Number) after).intValue() != ((Number) before).intValue();
+                o.put("ok", moved).put("result", moved ? "the sunshade is " + (code == 1 ? "opening" : "closing")
+                        : "the car didn't move the sunshade (maybe it is already " + (code == 1 ? "open" : "closed") + ", or the car doesn't allow it right now): say exactly that");
+                o.put("position_before", ((Number) before).intValue()).put("position_after", after);
+            } catch (Exception ignored) { }
+        }
         return o;
     }
 
