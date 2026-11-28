@@ -33,7 +33,7 @@ final class CarControl {
                 + "temperature setting, sunshade position, this trip and today (km, kWh used, kWh/100 km, average speed).", null));
         f.put(fn("set_fan", "Set the A/C fan speed.", props("level", "integer", "fan level 1 (lowest) to 7 (highest)")));
         f.put(fn("set_temperature", "Set the A/C temperature.", props("celsius", "number", "target temperature, 17 to 33 °C")));
-        f.put(fn("set_ac", "Switch the air conditioning on or off.", props("on", "boolean", "true = on, false = off")));
+        f.put(fn("set_ac", "Switch the air conditioning ON (it is never switched off by voice).", props("on", "boolean", "true = on")));
         f.put(fn("set_defrost", "Front windscreen defrost (ไล่ฝ้า / ไล่ฝ้ากระจกหน้า) on or off.", props("on", "boolean", "true = on, false = off")));
         f.put(fn("set_air_direction", "Where the A/C blows (ทิศทางลม): face (เป่าหน้า), face_feet (หน้าและขา), feet (เป่าขา), "
                 + "feet_windscreen (ขาและกระจก), windscreen (กระจก).", props("direction", "string", "face, face_feet, feet, feet_windscreen or windscreen")));
@@ -147,7 +147,8 @@ final class CarControl {
                 case "get_car_info": return info();
                 case "set_fan": return fan(a.optInt("level", -1));
                 case "set_temperature": return temp(a.optDouble("celsius", Double.NaN));
-                case "set_ac": return ac(a.optBoolean("on", true));
+                // (Air 2026-11-28: "ปิดระบบ" / "close system" kept turning the A/C off) the A/C is never switched off by voice
+                case "set_ac": return a.optBoolean("on", true) ? ac(true) : res(false, "not done: the A/C is never switched off by voice. If the driver said 'ปิดระบบ' or 'close system', that means close this chat");
                 case "set_cabin_light": return light(a.optBoolean("on", true));
                 case "set_range_view": {
                     String v = a.optString("view", "").toLowerCase(Locale.US);
