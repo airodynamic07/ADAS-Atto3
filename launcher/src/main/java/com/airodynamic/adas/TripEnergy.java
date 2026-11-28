@@ -136,16 +136,29 @@ public final class TripEnergy implements CarData.Listener {
     private static final double MIN_PCT = 20;   // below 20 % used the 1 % steps make it too rough
 
     /** {health %, battery % it is based on, 1 = today / 0 = an earlier day}, or null before any day had 20 % used. */
+    // (Air 2026-11-28: 72 % all day) one day's figure alone swings a lot (1 % steps, regen, standby use), and a figure
+    // saved by an older version (before regen % was counted net) stayed shown all day. Now: the shown health is a running
+    // average over days (each new day counts 30 %), figures from older versions are dropped, and a day far off the
+    // average (more than 10 points) is ignored as a bad reading.
+    private static final int HEALTH_VER = 2;
+    private double dayFigure() { return dayCalKwh / (daySocUsed / 100) / 60.48 * 100; }
+    private double baseline() {
+        if (store == null || store.getInt("healthVer", 0) != HEALTH_VER) return 95;
+        return store.getFloat("healthAvg", 95f);
+    }
+    private static double blend(double avg, double day) {
+        if (Double.isNaN(day) || Math.abs(day - avg) > 10) return avg;   // a bad reading: keep the average
+        return avg * 0.7 + day * 0.3;
+    }
     public double[] healthCheck() {
         rollDay();
-        if (daySocUsed >= MIN_PCT && dayCalKwh > 0) return new double[]{dayCalKwh / (daySocUsed / 100) / 60.48 * 100, daySocUsed, 1};
-        if (store == null || !store.contains("healthEst")) return null;
-        return new double[]{store.getFloat("healthEst", 0), store.getFloat("healthEstPct", 0), 0};
+        double b = baseline();
+        if (daySocUsed >= MIN_PCT && dayCalKwh > 0) return new double[]{blend(b, dayFigure()), daySocUsed, 1};
+        if (store == null || store.getInt("healthVer", 0) != HEALTH_VER) return null;
+        return new double[]{b, store.getFloat("healthEstPct", 0), 0};
     }
 
-    /** The ONE battery health shown and used (Air 2026-11-22: "just use the one you calibrate every day, no 89 % any
-     *  more"): today's check once 20 % is used, else the last day's, starting at 95 % (the 22 Nov drive). Kept within
-     *  70–100 %. (Used kWh still comes from the car's Battery left × the car's own index, so this figure can't creep.) */
+    /** The ONE battery health shown and used: the running average from your driving, 95 % to start. Kept within 70–100 %. */
     public double health() {
         double[] h = healthCheck();
         double v = h == null ? 95 : h[0];
@@ -154,8 +167,9 @@ public final class TripEnergy implements CarData.Listener {
 
     private void keepHealthCheck() {
         if (store == null || daySocUsed < MIN_PCT || dayCalKwh <= 0) return;
-        store.edit().putFloat("healthEst", (float) (dayCalKwh / (daySocUsed / 100) / 60.48 * 100)).putFloat("healthEstPct", (float) daySocUsed)
-                .putString("healthEstDay", day).apply();
+        double avg = blend(baseline(), dayFigure());
+        store.edit().putFloat("healthAvg", (float) avg).putInt("healthVer", HEALTH_VER).putFloat("healthEst", (float) avg)
+                .putFloat("healthEstPct", (float) daySocUsed).putString("healthEstDay", day).apply();
     }
 
     private void rollDay() {
