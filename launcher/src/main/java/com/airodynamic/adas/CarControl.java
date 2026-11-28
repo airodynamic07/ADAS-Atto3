@@ -77,7 +77,7 @@ final class CarControl {
                         .put("required", new JSONArray().put("left").put("right"))));
         f.put(fn("engine_sound", "Start or stop the Engine Sound (the petrol engine sound in the middle window).",
                 props("on", "boolean", "true = start, false = stop")));
-        f.put(fn("ghost_race", "Control Ghost Race (the launcher's map / navigation / race app): full_screen (open it big / enlarge), small_left (minimize, left window), small_right (small, on top of Engine Sound), navigation_mode, map_mode, "
+        f.put(fn("ghost_race", "Open or control Ghost Race (the launcher's map / navigation / race app; 'open Ghost Race' = full_screen): full_screen (open it big / enlarge), small_left (minimize, left window), small_right (small, on top of Engine Sound), navigation_mode, map_mode, "
                 + "avoid_tolls (เลี่ยงทางด่วน), allow_tolls (ใช้ทางด่วนได้), fastest (เร็วที่สุด), shortest (สั้นที่สุด).",
                 props("action", "string", "full_screen (enlarge), small_left (minimize to the left window), small_right (small, on top of Engine Sound), favorites (open the favourites list), navigation_mode, map_mode, avoid_tolls, allow_tolls, fastest or shortest")));
         f.put(fn("youtube_music_list", "Open the driver's own list in YouTube Music: liked (liked songs / favourites / เพลงที่ชอบ) or library (คลังเพลง).",
@@ -521,6 +521,9 @@ final class CarControl {
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
 
     private JSONObject openApp(String name) throws Exception {
+        // (Air 2026-11-28: "เปิด Ghost Race" → "can't find it") Ghost Race lives inside the launcher, not as an app
+        String nn = norm(name);
+        if (nn.contains("ghost") || nn.contains("โกสต์") || nn.contains("โกส")) return voice("ghost:full", "opening Ghost Race");
         String want = norm(name).replace("ingbox", "").replace("gbox", "");
         if (want.isEmpty() && norm(name).contains("gbox")) {   // "open GBox" (Air 2026-11-22)
             if (!Apps.installed(c, "com.gbox.android")) return res(false, "GBox isn't installed");
