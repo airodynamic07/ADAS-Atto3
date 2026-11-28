@@ -188,6 +188,13 @@ final class RangeGraph extends LinearLayout {
     }
 
     /** Redraw with the newest readings (the recording itself runs all the time in {@link Rec}). */
+    // (Air 2026-11-28: by voice it changed once, then not again) follow the saved view the moment it changes, parked too
+    private final SharedPreferences.OnSharedPreferenceChangeListener modeWatch = (sp, key) -> {
+        if ("mode".equals(key)) { int m = sp.getInt("mode", 0); post(() -> { if (m != mode) { mode = m; showMode(); refresh(); } }); }
+    };
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); store.registerOnSharedPreferenceChangeListener(modeWatch); int m = store.getInt("mode", 0); if (m != mode) { mode = m; showMode(); } }
+    @Override protected void onDetachedFromWindow() { store.unregisterOnSharedPreferenceChangeListener(modeWatch); super.onDetachedFromWindow(); }
+
     void refresh() {
         // the view can be changed by voice (Air 2026-11-26): follow what's saved
         int m = store.getInt("mode", 0);
