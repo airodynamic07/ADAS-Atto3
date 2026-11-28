@@ -85,6 +85,11 @@ public final class TripEnergy implements CarData.Listener {
     private final List<Listener> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     public void addListener(Listener l) { if (!listeners.contains(l)) listeners.add(l); l.onTrip(this); }
     public void removeListener(Listener l) { listeners.remove(l); }
+    /** (Air 2026-11-28) a change made by voice comes from another thread: the windows are told on the screen's thread */
+    private void notifyMain() {
+        final TripEnergy me = this;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { for (Listener l : listeners) try { l.onTrip(me); } catch (Throwable ignored) { } });
+    }
 
     // ---- today: km and kWh across all trips, starts again each day, saved so a restart keeps it
     private android.content.SharedPreferences store;
@@ -384,11 +389,11 @@ public final class TripEnergy implements CarData.Listener {
     private final ArrayList<double[]> segs = new ArrayList<>();   // whole trip, per 100 m: {kWh, s, min km/h, max km/h, end km}
     public List<Best> best() { return best; }
     public double bestKm() { return bestKm; }
-    public synchronized void setBestKm(double k) { bestKm = Math.max(1, Math.min(100, k)); findBest(); for (Listener l : listeners) l.onTrip(this); }
+    public synchronized void setBestKm(double k) { bestKm = Math.max(1, Math.min(100, k)); findBest(); notifyMain(); }
     private long runStart; private double runMax; private boolean runArmed, brakeArmed = true;
     /** "Fastest X km" (user, 2026-11-15): the highest average speed over any X km of this trip, stops included. */
     public volatile double fastKm = 10, fastSpeed = Double.NaN, fastSec = Double.NaN;
-    public synchronized void setFastKm(double k) { fastKm = Math.max(1, Math.min(100, k)); findBest(); for (Listener l : listeners) l.onTrip(this); }
+    public synchronized void setFastKm(double k) { fastKm = Math.max(1, Math.min(100, k)); findBest(); notifyMain(); }
     private void findFastest() {
         int w = (int) Math.round(fastKm / STEP_KM), n = segs.size();
         fastSpeed = fastSec = Double.NaN;

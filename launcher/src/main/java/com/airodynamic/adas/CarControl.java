@@ -173,8 +173,10 @@ final class CarControl {
                     // (Air 2026-11-28: it changed, but she said it couldn't) the screen is updated on the screen's own thread;
                     // from here it threw an error after the change was already made
                     final float kk = km;
-                    if (fast) { new Prefs(c).setFastKm(km); main.post(() -> { try { TripEnergy.get(c).setFastKm(kk); } catch (Throwable ignored) { } }); }
-                    else { new Prefs(c).setBestKm(km); main.post(() -> { try { TripEnergy.get(c).setBestKm(kk); } catch (Throwable ignored) { } }); }
+                    if (fast) { new Prefs(c).setFastKm(km); TripEnergy.get(c).setFastKm(kk); }
+                    else { new Prefs(c).setBestKm(km); TripEnergy.get(c).setBestKm(kk); }
+                    double now = fast ? TripEnergy.get(c).fastKm : TripEnergy.get(c).bestKm();
+                    if (Math.abs(now - km) > 0.01) return res(false, "the launcher didn't take the new distance");
                     String k = km == Math.floor(km) ? String.valueOf((int) km) : String.valueOf(km);
                     return res(true, fast ? "Fastest " + k + " km" : "Best " + k + " km stretches");
                 }
