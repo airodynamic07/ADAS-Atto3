@@ -39,6 +39,7 @@ public final class TripEnergy implements CarData.Listener {
             instance.store = c.getApplicationContext().getSharedPreferences("today", Context.MODE_PRIVATE);
             instance.hist = c.getApplicationContext().getSharedPreferences("history", Context.MODE_PRIVATE);
             instance.loadToday();
+            instance.loadTrip();
             instance.zeroToKmh = new Prefs(c).zeroToKmh();
             instance.fastKm = Math.max(1, Math.min(100, new Prefs(c).fastKm()));
             CarData.get(c).addListener(instance);
@@ -440,6 +441,55 @@ public final class TripEnergy implements CarData.Listener {
     /** kWh/100 km over the whole trip, or NaN for the first 200 m. */
     public double avg() { return km >= 0.2 ? kwh / km * 100 : Double.NaN; }
 
+    // ---- (Air 2026-11-28: "keep the live driving graph when I update") the trip lived only in memory, so an update or a
+    // restart started a new one. It is saved every 15 s; on start it comes back if the car was seen less than
+    // 10 minutes ago (the same rule that starts a new trip).
+    private long savedTripAt;
+    private void saveTrip() {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject().put("v", 1).put("startedAt", startedAt).put("lastAt", lastAt)
+                    .put("km", km).put("kwh", kwh).put("regen", regenKwh).put("rawKm", rawTripKm).put("rawKwh", rawTripKwh)
+                    .put("soc", socUsedPct).put("top", topSpeed).put("topKm", topSpeedKm).put("peak", peakKw).put("maxRegen", maxRegenKw)
+                    .put("runs", runs0100).put("brakes", hardBrakes).put("moving", movingSec).put("stopped", stoppedSec).put("drive", driveSec);
+            if (!Double.isNaN(best0100)) o.put("best0100", best0100);
+            if (!Double.isNaN(startRemain)) o.put("startRemain", startRemain);
+            StringBuilder b = new StringBuilder();
+            for (Point p : points) {
+                b.append(f(p.km)).append(',').append(f(p.speed)).append(',').append(f(p.live)).append(',').append(f(p.avg)).append(',')
+                        .append(f(p.pedal)).append(',').append(f(p.power)).append(',').append(p.brake).append(',').append(f(p.decelG)).append(',')
+                        .append(p.regen ? 1 : 0).append(',').append(f(p.alt)).append(';');
+            }
+            o.put("pts", b.toString());
+            store.edit().putString("trip_state", o.toString()).apply();
+        } catch (Throwable ignored) { }
+    }
+    private static String f(double d) { return Double.isNaN(d) ? "n" : String.format(java.util.Locale.US, "%.3f", d); }
+    private static double d(String t) { return "n".equals(t) ? Double.NaN : Double.parseDouble(t); }
+    private synchronized void loadTrip() {
+        try {
+            String js = store.getString("trip_state", "");
+            if (js.isEmpty()) return;
+            org.json.JSONObject o = new org.json.JSONObject(js);
+            long last = o.optLong("lastAt", 0);
+            if (last == 0 || System.currentTimeMillis() - last > NEW_TRIP_GAP_MS) return;   // a new trip
+            startedAt = o.optLong("startedAt", 0); lastAt = last;
+            km = o.optDouble("km", 0); kwh = o.optDouble("kwh", 0); regenKwh = o.optDouble("regen", 0);
+            rawTripKm = o.optDouble("rawKm", 0); rawTripKwh = o.optDouble("rawKwh", 0); socUsedPct = o.optDouble("soc", 0);
+            topSpeed = o.optDouble("top", 0); topSpeedKm = o.optDouble("topKm", 0); peakKw = o.optDouble("peak", 0); maxRegenKw = o.optDouble("maxRegen", 0);
+            runs0100 = o.optInt("runs", 0); hardBrakes = o.optInt("brakes", 0);
+            movingSec = o.optDouble("moving", 0); stoppedSec = o.optDouble("stopped", 0); driveSec = o.optDouble("drive", 0);
+            best0100 = o.optDouble("best0100", Double.NaN); startRemain = o.optDouble("startRemain", Double.NaN);
+            points.clear();
+            for (String row : o.optString("pts", "").split(";")) {
+                String[] x = row.split(",");
+                if (x.length < 10) continue;
+                Point p = new Point(d(x[0]), d(x[1]), d(x[2]), d(x[3]), d(x[4]), d(x[5]));
+                p.brake = Integer.parseInt(x[6]); p.decelG = d(x[7]); p.regen = "1".equals(x[8]); p.alt = d(x[9]);
+                points.add(p);
+            }
+        } catch (Throwable e) { points.clear(); startedAt = 0; }
+    }
+
     public synchronized void reset() {
         startedAt = System.currentTimeMillis();
         km = kwh = regenKwh = 0;
@@ -480,6 +530,7 @@ public final class TripEnergy implements CarData.Listener {
             }
             double dt = lastAt == 0 ? 0 : Math.min(2.0, (s.at - lastAt) / 1000.0);   // seconds; gaps don't count
             lastAt = s.at;
+            if (s.at - savedTripAt > 15_000) { savedTripAt = s.at; saveTrip(); }
             powerKw = s.powerKw;
             double dKm = Double.isNaN(s.speedKmh) ? 0 : Math.max(0, s.speedKmh) * dt / 3600.0;
             double dKwh;
