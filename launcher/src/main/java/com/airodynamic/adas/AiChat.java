@@ -214,6 +214,7 @@ public final class AiChat extends Service {
 
     private void finishTalk() {
         if (!talking) return;
+        if (!modeHandled && modeWords(you.toString()) != null) { applyModeWords(you.toString().toLowerCase(java.util.Locale.US)); return; }
         talking = false;
         main.postDelayed(resumeMusic, 400);
         autoEnd = false;
@@ -680,7 +681,7 @@ public final class AiChat extends Service {
                             + " Don't ask \"anything else?\" after every answer."
                             + " \"ปิดระบบ\", \"close system\" or \"close the system\" ALWAYS means close this chat (call close_chat), never the A/C or anything in the car. Never switch the A/C off."
                             + " Open, close or stop the SUNSHADE or the SUNROOF straight away when asked: never ask the driver to confirm first. The sunshade is the cloth under the glass; the sunroof is the glass itself: never mix them up."
-                            + " This chat has modes the driver can switch by voice (set_ai_mode): normal, keep listening, translate. The chat box can be moved left or right (chat_box_side)."
+                            + " This chat has modes the driver can switch by voice (set_ai_mode): normal, keep listening, translate. The chat box can be moved left or right (chat_box_side). \"Translator\", \"translation\", \"interpreter\" or \"แปลภาษา\" mode means set_ai_mode translate, never an app."
                             + ("listen".equals(sessionKind) ? " KEEP-LISTENING MODE IS ON: the microphone is always open. Answer only what is said to you; if people are talking to each other, on the phone, or it is radio or song lyrics, stay completely silent." : "")
                             + " " + li + memory())));
             JSONObject setup = new JSONObject().put("model", model).put("generationConfig", gen).put("systemInstruction", sys)
@@ -705,7 +706,7 @@ public final class AiChat extends Service {
             if (it != null && it.optString("text").length() > 0) {
                 final String t = it.optString("text");
                 main.post(() -> {
-                    if (newTurn) { you.setLength(0); gem.setLength(0); lastAction = ""; newTurn = false; }
+                    if (newTurn) { you.setLength(0); gem.setLength(0); lastAction = ""; newTurn = false; modeHandled = false; }
                     you.append(t); lastActive = System.currentTimeMillis(); showText();
                     if (t.trim().length() > 0 && !t.trim().startsWith("<")) {
                         wordsThisTurn = true; lastWordsAt = System.currentTimeMillis();
@@ -721,6 +722,11 @@ public final class AiChat extends Service {
                     String bare = all.trim().replaceAll("[\\s.,!?]+", " ").trim();
                     if (listenMode() && (bare.equals("close") || bare.equals("ปิด") || bare.equals("close please") || bare.equals("ปิดเลย"))) close = true;
                     if (close) main.postDelayed(this::endChat, 1500);
+                    // (Air 2026-11-29: "open translator mode" didn't switch) the mode words are caught here, not left to her
+                    if (!modeHandled && modeWords(all) != null) {
+                        final String said = all;
+                        main.postDelayed(() -> { if (!modeHandled && said.equals(you.toString().toLowerCase(java.util.Locale.US))) applyModeWords(said); }, 1000);
+                    }
                     // (Air 2026-11-24) "ปิดระบบ" / "close the system" closes it too, but only when it ends what was said
                     // ("ปิดระบบแอร์" is the A/C, not the chat): checked again a moment later
                     if (closesSystem(all)) main.postDelayed(() -> { if (closesSystem(you.toString().toLowerCase(java.util.Locale.US))) endChat(); }, 1200);
@@ -762,7 +768,8 @@ public final class AiChat extends Service {
                 JSONObject args = fc.optJSONObject("args");
                 control.chatSoFar = (you.length() > 0 ? "you: " + you.toString().trim() : "") + (lastAction.length() > 0 ? " · last: " + lastAction : "");
                 JSONObject r;
-                if ("close_chat".equals(name)) { r = new JSONObject().put("ok", true).put("result", "closing"); main.postDelayed(this::endChat, 2500); }
+                if (modeHandled && !"get_car_info".equals(name)) r = new JSONObject().put("ok", true).put("result", "the app already switched the mode itself: do nothing, say nothing");
+                else if ("close_chat".equals(name)) { r = new JSONObject().put("ok", true).put("result", "closing"); main.postDelayed(this::endChat, 2500); }
                 else if ("set_assistant".equals(name)) r = setAssistant(args == null ? new JSONObject() : args);
                 else if ("set_ai_mode".equals(name)) r = setModeTool(args == null ? new JSONObject() : args);
                 else if ("chat_box_side".equals(name)) {
@@ -1261,6 +1268,60 @@ public final class AiChat extends Service {
         main.postDelayed(() -> setMode(mode), 3500);
         return new JSONObject().put("ok", true).put("result", ("listen".equals(mode) ? "keep listening mode" : "normal mode") + " in a few seconds");
     }
+    private boolean modeHandled;
+    /** "translator mode" / "โหมดแปลภาษา" → translate, "keep listening mode" → listen, "normal mode" / "โหมดปกติ" → normal */
+    private String modeWords(String t) {
+        if (translating()) return null;   // in translate mode everything is translated
+        String x = t.toLowerCase(java.util.Locale.US);
+        boolean modeWord = x.contains("mode") || x.contains("โหมด") || x.contains("open") || x.contains("เปิด") || x.contains("switch") || x.contains("เปลี่ยน");
+        if ((x.contains("translat") || x.contains("interpret") || x.contains("แปล")) && modeWord) return "translate";
+        if ((x.contains("keep listening") || x.contains("always listen") || x.contains("ฟังตลอด") || x.contains("โหมดฟัง"))) return "listen";
+        if ((x.contains("normal") || x.contains("ปกติ")) && modeWord) return "normal";
+        return null;
+    }
+    private static final String[][] LANG_WORDS = {{"English", "english", "อังกฤษ"}, {"Thai", "thai", "ไทย"}, {"Chinese", "chinese", "จีน"},
+            {"Japanese", "japanese", "ญี่ปุ่น"}, {"Korean", "korean", "เกาหลี"}, {"Lao", "lao", "ลาว"}, {"Burmese", "burmese", "พม่า"},
+            {"Khmer", "khmer", "เขมร"}, {"Vietnamese", "vietnam", "เวียดนาม"}, {"Malay", "malay", "มาเลย์"}, {"Indonesian", "indonesia", "อินโดนีเซีย"},
+            {"Hindi", "hindi", "ฮินดี"}, {"French", "french", "ฝรั่งเศส"}, {"German", "german", "เยอรมัน"}, {"Spanish", "spanish", "สเปน"},
+            {"Russian", "russian", "รัสเซีย"}, {"Arabic", "arabic", "อาหรับ"}};
+    private void applyModeWords(String said) {
+        String m = modeWords(said);
+        if (m == null || !chatting) return;
+        modeHandled = true;
+        // her own reply to these words is dropped: the switch is done here
+        if (activityOpen) {
+            activityOpen = false; dropReply = true;
+            WebSocket s = ws;
+            if (s != null && manual) s.send("{\"realtimeInput\":{\"activityEnd\":{}}}");
+        }
+        playQ.clear();
+        talking = false; wakeTurn = false; main.removeCallbacks(noAnswer);
+        if ("translate".equals(m)) {
+            // the two languages in the same sentence ("translator mode English and Thai"), in the order said
+            java.util.TreeMap<Integer, String> found = new java.util.TreeMap<>();
+            String x = said.toLowerCase(java.util.Locale.US);
+            for (String[] l : LANG_WORDS) {
+                int i = x.indexOf(l[1]); if (i < 0) i = x.indexOf(l[2]);
+                if (i >= 0) found.put(i, l[0]);
+            }
+            // "แปลภาษา" itself isn't a language; "ภาษาไทย" is
+            if (found.size() >= 2) {
+                java.util.Iterator<String> it = found.values().iterator();
+                final String a = it.next(), b = it.next();
+                main.postDelayed(() -> pairChosen(a, b), 600);
+                return;
+            }
+            prefs.setAiMode("translate");
+            picking = true; pickFirst = null;
+            refreshModes(); showPicker(true);
+            look(C_ANSWER, "which two languages? tap them, or say them");
+            main.postDelayed(() -> { askPair = true; afterReady(); }, 2500);   // after her dropped reply has ended
+            return;
+        }
+        final String mm = m;
+        main.postDelayed(() -> setMode(mm), 600);
+    }
+
     private static String cap(String t) { return t.isEmpty() ? t : Character.toUpperCase(t.charAt(0)) + t.substring(1); }
 
     private static final String[][] LANGS = {{"English", "English"}, {"Thai", "ไทย"}, {"Chinese", "中文"}, {"Japanese", "日本語"},
