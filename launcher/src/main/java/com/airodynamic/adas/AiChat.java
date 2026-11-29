@@ -1274,7 +1274,11 @@ public final class AiChat extends Service {
         if (translating()) return null;   // in translate mode everything is translated
         String x = t.toLowerCase(java.util.Locale.US);
         boolean modeWord = x.contains("mode") || x.contains("โหมด") || x.contains("open") || x.contains("เปิด") || x.contains("switch") || x.contains("เปลี่ยน");
-        if ((x.contains("translat") || x.contains("interpret") || x.contains("แปล")) && modeWord) return "translate";
+        // (Air 2026-11-29: "translate from English to Thai" didn't pick the languages) two languages named while choosing,
+        // or with "translate", choose them straight away
+        int langs = langsIn(x).size();
+        if (picking && langs >= 2) return "translate";
+        if ((x.contains("translat") || x.contains("interpret") || x.contains("แปล")) && (modeWord || langs >= 2)) return "translate";
         if ((x.contains("keep listening") || x.contains("always listen") || x.contains("ฟังตลอด") || x.contains("โหมดฟัง"))) return "listen";
         if ((x.contains("normal") || x.contains("ปกติ")) && modeWord) return "normal";
         return null;
@@ -1284,6 +1288,15 @@ public final class AiChat extends Service {
             {"Khmer", "khmer", "เขมร"}, {"Vietnamese", "vietnam", "เวียดนาม"}, {"Malay", "malay", "มาเลย์"}, {"Indonesian", "indonesia", "อินโดนีเซีย"},
             {"Hindi", "hindi", "ฮินดี"}, {"French", "french", "ฝรั่งเศส"}, {"German", "german", "เยอรมัน"}, {"Spanish", "spanish", "สเปน"},
             {"Russian", "russian", "รัสเซีย"}, {"Arabic", "arabic", "อาหรับ"}};
+    /** the languages named in what was said, in the order said */
+    private static java.util.TreeMap<Integer, String> langsIn(String x) {
+        java.util.TreeMap<Integer, String> found = new java.util.TreeMap<>();
+        for (String[] l : LANG_WORDS) {
+            int i = x.indexOf(l[1]); if (i < 0) i = x.indexOf(l[2]);
+            if (i >= 0) found.put(i, l[0]);
+        }
+        return found;
+    }
     private void applyModeWords(String said) {
         String m = modeWords(said);
         if (m == null || !chatting) return;
@@ -1298,12 +1311,7 @@ public final class AiChat extends Service {
         talking = false; wakeTurn = false; main.removeCallbacks(noAnswer);
         if ("translate".equals(m)) {
             // the two languages in the same sentence ("translator mode English and Thai"), in the order said
-            java.util.TreeMap<Integer, String> found = new java.util.TreeMap<>();
-            String x = said.toLowerCase(java.util.Locale.US);
-            for (String[] l : LANG_WORDS) {
-                int i = x.indexOf(l[1]); if (i < 0) i = x.indexOf(l[2]);
-                if (i >= 0) found.put(i, l[0]);
-            }
+            java.util.TreeMap<Integer, String> found = langsIn(said.toLowerCase(java.util.Locale.US));
             // "แปลภาษา" itself isn't a language; "ภาษาไทย" is
             if (found.size() >= 2) {
                 java.util.Iterator<String> it = found.values().iterator();
