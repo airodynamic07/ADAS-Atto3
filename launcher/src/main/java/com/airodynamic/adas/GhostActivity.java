@@ -178,7 +178,7 @@ public class GhostActivity extends Activity {
                 sb.append("\nDownload: ").append(n / 1024).append(" kB in ").append(flow).append(" ms = ")
                         .append(n * 1000 / 1024 / flow).append(" kB/s (").append(String.format(java.util.Locale.US, "%.1f", n * 8.0 / 1000 / flow)).append(" Mbit/s)");
             } catch (Throwable e) { sb.append("\nDownload: ").append(e.getClass().getSimpleName()); }
-            if (gl != null) sb.append("\n\nMap drawn by: ").append(gl);
+            if (gl != null) sb.insert(0, "Map drawn by: " + gl + "\n\n");   // (2026-11-29) the map's own state first: the end was cut off
             runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setTitle("Map server test (send a photo to Claude)")
                     .setMessage(sb.toString()).setPositiveButton("OK", null).show());
         }).start();
