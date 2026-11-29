@@ -519,7 +519,7 @@ public final class TripEnergy implements CarData.Listener {
             // (user, 2026-11-21) a new trip only when the car is turned off, or with Reset. Locking / unlocking the
             // doors or waiting parked never starts one. "Turned off": the car's power reading goes off, or the head
             // unit was asleep for 10 minutes (no readings at all, below).
-            if (lastPower >= 2 && s.powerLevel >= 0 && s.powerLevel <= 1) newTripPending = true;
+            if (lastPower >= 2 && s.powerLevel >= 0 && s.powerLevel <= 1) { newTripPending = true; saveTrip(); }   // saved at once: the head unit may switch off next
             if (s.powerLevel >= 0) lastPower = s.powerLevel;
             boolean startNew = newTripPending && !parkedNow;
             if (startNew) newTripPending = false;
