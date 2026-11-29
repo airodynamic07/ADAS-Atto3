@@ -447,7 +447,9 @@ public final class TripEnergy implements CarData.Listener {
     private long savedTripAt;
     private void saveTrip() {
         try {
+            long boot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime();
             org.json.JSONObject o = new org.json.JSONObject().put("v", 1).put("startedAt", startedAt).put("lastAt", lastAt)
+                    .put("boot", boot).put("pending", newTripPending)
                     .put("km", km).put("kwh", kwh).put("regen", regenKwh).put("rawKm", rawTripKm).put("rawKwh", rawTripKwh)
                     .put("soc", socUsedPct).put("top", topSpeed).put("topKm", topSpeedKm).put("peak", peakKw).put("maxRegen", maxRegenKw)
                     .put("runs", runs0100).put("brakes", hardBrakes).put("moving", movingSec).put("stopped", stoppedSec).put("drive", driveSec);
@@ -472,6 +474,11 @@ public final class TripEnergy implements CarData.Listener {
             org.json.JSONObject o = new org.json.JSONObject(js);
             long last = o.optLong("lastAt", 0);
             if (last == 0 || System.currentTimeMillis() - last > NEW_TRIP_GAP_MS) return;   // a new trip
+            // (Air 2026-11-29: "turned the car off, This trip didn't go back to 0") turning the car off restarts the head
+            // unit: a different start-up time than when it was saved = the car was off = a new trip. An update keeps it.
+            long boot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime();
+            if (Math.abs(boot - o.optLong("boot", boot)) > 60_000) return;
+            if (o.optBoolean("pending", false)) return;   // the car was being turned off when it was saved
             startedAt = o.optLong("startedAt", 0); lastAt = last;
             km = o.optDouble("km", 0); kwh = o.optDouble("kwh", 0); regenKwh = o.optDouble("regen", 0);
             rawTripKm = o.optDouble("rawKm", 0); rawTripKwh = o.optDouble("rawKwh", 0); socUsedPct = o.optDouble("soc", 0);

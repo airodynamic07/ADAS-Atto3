@@ -57,6 +57,9 @@ final class RangeGraph extends LinearLayout {
         void add(double x, double soc, double health, double own) {
             if (Double.isNaN(soc0) && !Double.isNaN(soc)) { soc0 = soc; this.health = health; xRef = x; }
             if (Double.isNaN(soc0)) return;
+            // (Air 2026-11-29: Today's NEDC / WLTP / EPA ended lower than Trip and C to C) battery health is the battery's, not
+            // the view's: every view uses today's figure, so the same battery % gives the same official lines everywhere
+            if (!Double.isNaN(health) && health > 0) this.health = health;
             // (Air 2026-11-25: Today showed NEDC 165 / WLTP 141 after a night's charge) the battery is fuller than when this
             // view started: it was charged, so the official lines start again from the % now
             if (!Double.isNaN(soc) && soc > soc0 + 2) { soc0 = soc; this.health = health; xRef = x; }
