@@ -247,6 +247,8 @@ public class GhostActivity extends Activity {
             if ("stop".equals(what)) confirmStop();
             else if ("small".equals(what)) { mode = 1; place(); }
             else if ("hello".equals(what)) { pageButtons = true; place(); }
+            // (Air 2026-11-29) a colour tapped in Ghost Race's settings: the launcher takes it (and Ghost Race follows)
+            else if (what.startsWith("theme:")) sendBroadcast(new Intent(LauncherActivity.ACTION_SET_THEME).setPackage(getPackageName()).putExtra("t", what.substring(6)));
             else if (what.startsWith("nettest")) {   // hold Ghost Race's own ⇲ (2026-11-18); ?gl= what draws the map
                 String gl = null;
                 int q = what.indexOf("gl=");

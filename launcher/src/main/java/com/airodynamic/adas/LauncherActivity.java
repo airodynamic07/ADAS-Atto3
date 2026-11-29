@@ -23,6 +23,14 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
     /** Sent to the Engine Sound app so it can match the launcher's colours. */
     public static final String ACTION_THEME = "com.airodynamic.adas.THEME";
     public static final String ACTION_THEME_REQUEST = "com.airodynamic.adas.THEME_REQUEST";
+    /** a colour chosen in Ghost Race's settings (its own process): {@code t} = BLUE, GREEN ... */
+    public static final String ACTION_SET_THEME = "com.airodynamic.adas.SET_THEME";
+    private final android.content.BroadcastReceiver setThemeRx = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+            String t = i.getStringExtra("t");
+            if (t != null) runOnUiThread(() -> { try { prefs.setTheme(Theme.valueOf(t)); rebuild(); } catch (Throwable ignored) { } });
+        }
+    };
 
     private Prefs prefs;
     private Theme theme;            // what is on screen now (may be Sport via Auto Sport)
@@ -80,6 +88,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         AiChat.sync(this);      // "Hey Natee chat" wake word, when switched on in Settings
         turnCam = new TurnCamera(this, feed, prefs);
         registerReceiver(themeRequest, new IntentFilter(ACTION_THEME_REQUEST));
+        registerReceiver(setThemeRx, new IntentFilter(ACTION_SET_THEME));
         registerReceiver(ghostStopped, new IntentFilter(GhostActivity.ACTION_STOPPED));
         rebuild();
         ensureLocation();
@@ -131,6 +140,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
 
     @Override protected void onDestroy() {
         try { unregisterReceiver(themeRequest); } catch (Exception ignored) {}
+        try { unregisterReceiver(setThemeRx); } catch (Exception ignored) {}
         try { unregisterReceiver(ghostStopped); } catch (Exception ignored) {}
         if (turnCam != null) turnCam.release();
         super.onDestroy();
