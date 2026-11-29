@@ -66,7 +66,11 @@ final class CarControl {
         f.put(fn("swap_sides", "Swap the launcher's left and right windows (สลับซ้ายขวา), the same as Settings → Swap left and right.", null));
         f.put(fn("engine_gauge", "Engine Sound's gauge style (เกจ): classic, race, retro, digital, supercar or minimal.", props("style", "string", "classic, race, retro, digital, supercar or minimal")));
         f.put(fn("set_speed_limit", "The driver's own speed limit warning (beeps above it; a warning only).", props("kmh", "integer", "30 to 180 km/h")));
-        f.put(fn("set_auto_sport", "Auto Sport: the screen turns black-red above this speed. kmh 60-200, or 0 to switch Auto Sport off.", props("kmh", "integer", "60 to 200, or 0 = off")));
+        f.put(fn("set_auto_sport", "Auto Sport (ออโต้สปอร์ต): the screen turns black-red above this speed. Set kmh (60-200, 0 = off), or change by a step (e.g. +10 / -10) for 'higher' / 'lower'. ALWAYS call this when the driver asks to change Auto Sport speed.",
+                new JSONObject().put("type", "object").put("properties", new JSONObject()
+                        .put("kmh", new JSONObject().put("type", "integer").put("description", "the new speed, 60 to 200, or 0 = Auto Sport off"))
+                        .put("change", new JSONObject().put("type", "integer").put("description", "instead of kmh: up or down by this many km/h, e.g. 10 or -10"))
+                        .put("on", new JSONObject().put("type", "boolean").put("description", "switch Auto Sport on or off without changing the speed")))));
         f.put(fn("set_trip_graph", "The graph along the bottom of the screen (speed and power / consumption): moving average of each line, and zoom. Pass only what the driver asked to change.", gp));
         f.put(fn("set_screen_brightness", "Screen brightness: darkest, medium or brightest (or a percent 1-100).",
                 props("level", "string", "darkest, medium, brightest, or a number 1-100")));
@@ -228,8 +232,12 @@ final class CarControl {
                     return res(true, "speed limit warning at " + v + " km/h");
                 }
                 case "set_auto_sport": {
-                    int v = a.optInt("kmh", -1);
                     Prefs pr = new Prefs(c);
+                    // (Air 2026-11-29: "change the Auto Sport speed" didn't change) a step up / down, or on / off, works too
+                    int v = a.has("kmh") ? a.optInt("kmh", -1) : a.has("change") ? pr.autoSportKmh() + a.optInt("change", 0) : -1;
+                    if (v == -1 && a.has("on")) { pr.setAutoSport(a.optBoolean("on")); return res(true, "Auto Sport " + (pr.autoSport() ? "on, above " + pr.autoSportKmh() + " km/h" : "off")); }
+                    if (v == -1) return res(false, "say the speed (60 to 200 km/h); now it is " + (pr.autoSport() ? pr.autoSportKmh() + " km/h" : "off"));
+                    if (a.has("change")) v = Math.max(60, Math.min(200, v));
                     if (v == 0) { pr.setAutoSport(false); return res(true, "Auto Sport off"); }
                     if (v < 60 || v > 200) return res(false, "Auto Sport speed can be 60 to 200 km/h");
                     pr.setAutoSport(true); pr.setAutoSportKmh(v);
