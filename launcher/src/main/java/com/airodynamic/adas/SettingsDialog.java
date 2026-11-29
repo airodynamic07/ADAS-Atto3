@@ -452,9 +452,23 @@ public final class SettingsDialog {
             root.addView(card, lp);
         }
 
+        // (Air 2026-11-29: "the number in Settings doesn't update") a change made by voice while Settings is open shows at once
+        final android.content.SharedPreferences sp = c.getSharedPreferences("adas_launcher", Context.MODE_PRIVATE);
+        final android.content.SharedPreferences.OnSharedPreferenceChangeListener live = (s, k) -> {
+            if (k == null || !LIVE_KEYS.contains(k) || redoing[0]) return;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (redoing[0] || dlg[0] == null || !dlg[0].isShowing()) return;
+                redoing[0] = true; dlg[0].dismiss(); show(c, prefs.theme(), prefs, host);
+            }, 300);
+        };
+        liveRx = live;
+        sp.registerOnSharedPreferenceChangeListener(live);
         dlg[0] = new AlertDialog.Builder(c).setTitle("Settings").setView(sv).setPositiveButton("Close", null)
-                .setOnDismissListener(d -> { if (!redoing[0]) host.settingsClosed(); }).show();
+                .setOnDismissListener(d -> { sp.unregisterOnSharedPreferenceChangeListener(live); if (!redoing[0]) host.settingsClosed(); }).show();
     }
+    private static android.content.SharedPreferences.OnSharedPreferenceChangeListener liveRx;   // kept: Android holds listeners weakly
+    private static final java.util.Set<String> LIVE_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("autoSport", "autoSportKmh",
+            "speedLimit", "aiVoice", "aiName1", "aiName2", "aiDisplay", "graphKm", "graphWhole", "aiMode", "bestKm", "fastKm"));
 
     /** BYD's own ambient colour bar (sampled from the car's settings screen, 2026-11-11), left to right. */
     static final int[] BYD_COLOURS = {
