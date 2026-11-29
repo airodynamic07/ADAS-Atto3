@@ -241,11 +241,14 @@ public final class EngineHost {
         applyTheme();
     }
 
+    /** (Air 2026-11-29) Ghost Race in every launcher colour: "blue&accent=1ae076" for the newer ones (an older Ghost Race reads blue) */
+    private String ghostTheme() { return accent == null ? theme : "blue&accent=" + accent.substring(1).toLowerCase(java.util.Locale.US); }
+
     private void applyTheme() {
         js(engine, "window.setLauncherTheme && window.setLauncherTheme(" + q(theme) + (accent != null ? "," + q(accent) : "") + ")");
         js(ghost, "window.__attoTheme && window.__attoTheme(" + q(theme) + ")");
         if (geckoOpen) ctx.sendBroadcast(new android.content.Intent(GhostActivity.ACTION_THEME)
-                .setPackage(ctx.getPackageName()).putExtra(GhostActivity.THEME, theme));   // Ghost Race window follows
+                .setPackage(ctx.getPackageName()).putExtra(GhostActivity.THEME, ghostTheme()));   // Ghost Race window follows
     }
 
     /** Launcher in front or not: when hidden, the page's own animation loop stops, so tick it from here. */
@@ -327,7 +330,7 @@ public final class EngineHost {
             if (r == null) { int[] l = new int[2]; root.getLocationOnScreen(l); r = new int[]{l[0], l[1], root.getWidth(), root.getHeight()}; }
             geckoOpen = true;
             ghostVisible = true;
-            try { GhostActivity.open(act, ghostAreas(r), theme, takeShare()); }
+            try { GhostActivity.open(act, ghostAreas(r), ghostTheme(), takeShare()); }
             catch (Throwable t) { showDiag("Ghost Race window didn't open (" + t.getClass().getSimpleName() + ")"); ghostWindowClosed(); }
             return;
         }
@@ -428,7 +431,7 @@ public final class EngineHost {
         pendingShare = share;
         if (geckoOpen && act != null) {
             int[] r = ghostArea != null ? ghostArea.get() : null;
-            if (r != null) { try { GhostActivity.open(act, ghostAreas(r), theme, takeShare()); } catch (Throwable ignored) { } return; }
+            if (r != null) { try { GhostActivity.open(act, ghostAreas(r), ghostTheme(), takeShare()); } catch (Throwable ignored) { } return; }
         }
         showGhost(true);
     }
@@ -439,7 +442,7 @@ public final class EngineHost {
         if (!geckoOpen || act == null) return;
         int[] r = ghostArea != null ? ghostArea.get() : null;
         if (r == null) return;
-        try { GhostActivity.open(act, ghostAreas(r), theme); } catch (Throwable ignored) { }
+        try { GhostActivity.open(act, ghostAreas(r), ghostTheme()); } catch (Throwable ignored) { }
     }
     public void ghostWindowClosed() {
         if (!geckoOpen) return;
