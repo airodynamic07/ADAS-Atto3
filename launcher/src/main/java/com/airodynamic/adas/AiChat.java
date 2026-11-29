@@ -654,7 +654,8 @@ public final class AiChat extends Service {
         try {
             String lang = prefs.aiLang();
             String li = "en".equals(lang) ? "Always answer in English." : "th".equals(lang) ? "Always answer in Thai." :
-                    "Answer in the language the driver speaks (Thai or English).";
+                    "LANGUAGE RULE (most important): answer in the language of the driver's LAST sentence only. If they just spoke Thai, answer only in Thai."
+                    + " If they just spoke English, answer only in English, even if earlier talk or your memory was in Thai. Never mix the two in one answer.";
             JSONObject voice = new JSONObject().put("prebuiltVoiceConfig", new JSONObject().put("voiceName", prefs.aiVoice()));
             JSONObject gen = new JSONObject().put("responseModalities", new JSONArray().put("AUDIO"))
                     .put("speechConfig", new JSONObject().put("voiceConfig", voice));
