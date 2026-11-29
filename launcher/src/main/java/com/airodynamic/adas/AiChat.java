@@ -823,6 +823,7 @@ public final class AiChat extends Service {
     private void onReady() {
         if (!chatting) return;
         ready = true;
+        dropReply = false;   // a fresh connection: nothing old left to drop
         retries = 0;
         if (micThread != null && micThread.isAlive()) { setState("connected"); if (pendingTalk) { pendingTalk = false; startTalk(); } afterReady(); return; }   // reconnected
         setState("connected");
@@ -1271,8 +1272,14 @@ public final class AiChat extends Service {
     private boolean modeHandled;
     /** "translator mode" / "โหมดแปลภาษา" → translate, "keep listening mode" → listen, "normal mode" / "โหมดปกติ" → normal */
     private String modeWords(String t) {
-        if (translating()) return null;   // in translate mode everything is translated
         String x = t.toLowerCase(java.util.Locale.US);
+        // (Air 2026-11-29: "return to normal mode" was translated) in translate mode only clear ways out count
+        if (translating()) {
+            if (x.contains("normal mode") || x.contains("โหมดปกติ") || x.contains("stop translat") || x.contains("exit translat")
+                    || x.contains("end translat") || x.contains("หยุดแปล") || x.contains("เลิกแปล") || x.contains("ออกจากโหมดแปล")) return "normal";
+            if (x.contains("keep listening mode") || x.contains("โหมดฟังตลอด")) return "listen";
+            return null;
+        }
         boolean modeWord = x.contains("mode") || x.contains("โหมด") || x.contains("open") || x.contains("เปิด") || x.contains("switch") || x.contains("เปลี่ยน");
         // (Air 2026-11-29: "translate from English to Thai" didn't pick the languages) two languages named while choosing,
         // or with "translate", choose them straight away
@@ -1302,6 +1309,11 @@ public final class AiChat extends Service {
         if (m == null || !chatting) return;
         modeHandled = true;
         // her own reply to these words is dropped: the switch is done here
+        if (translating()) {   // her translation of it may already be on its way: silence it (a new connection follows)
+            dropReply = true;
+            AudioTrack t = track;
+            if (t != null) try { t.pause(); t.flush(); t.play(); } catch (Throwable ignored) { }
+        }
         if (activityOpen) {
             activityOpen = false; dropReply = true;
             WebSocket s = ws;
