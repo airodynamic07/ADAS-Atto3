@@ -139,6 +139,27 @@ public class GhostActivity extends Activity {
                 } catch (Throwable e) { res = e.getClass().getSimpleName() + ": " + e.getMessage(); }
                 sb.append(u.replace("https://", "")).append("\n   → ").append(res).append("  (").append(System.currentTimeMillis() - t0).append(" ms)\n");
             }
+            // (Air 2026-11-29: map black / no roads) the map-data address from /planet, and one detailed map piece from it
+            try {
+                java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL("https://tiles.openfreemap.org/planet").openConnection();
+                con.setConnectTimeout(8000); con.setReadTimeout(8000);
+                java.io.InputStream in = con.getInputStream();
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192]; int n;
+                while ((n = in.read(buf)) > 0 && bo.size() < 200_000) bo.write(buf, 0, n);
+                in.close(); con.disconnect();
+                String tpl = new org.json.JSONObject(bo.toString("UTF-8")).getJSONArray("tiles").getString(0);
+                sb.append("Map data: ").append(tpl.replace("https://tiles.openfreemap.org/", "")).append('\n');
+                String tile = tpl.replace("{z}", "14").replace("{x}", "12765").replace("{y}", "7560");
+                long t0 = System.currentTimeMillis();
+                java.net.HttpURLConnection c2 = (java.net.HttpURLConnection) new java.net.URL(tile).openConnection();
+                c2.setConnectTimeout(8000); c2.setReadTimeout(8000);
+                int code = c2.getResponseCode();
+                int len = 0;
+                try { java.io.InputStream i2 = code < 400 ? c2.getInputStream() : c2.getErrorStream(); if (i2 != null) { while ((n = i2.read(buf)) > 0) len += n; i2.close(); } } catch (Throwable ignored) { }
+                c2.disconnect();
+                sb.append("   Bangkok street piece → HTTP ").append(code).append(", ").append(len / 1024).append(" kB (").append(System.currentTimeMillis() - t0).append(" ms)\n");
+            } catch (Throwable e) { sb.append("Map data: ").append(e.getClass().getSimpleName()).append(": ").append(e.getMessage()).append('\n'); }
             // (2026-11-19) download speed measured properly: a 1.7 MB file, waiting time (connection set-up until the
             // first data) shown apart from the real speed while the data flows. The old 116 kB test was mostly waiting.
             try {
