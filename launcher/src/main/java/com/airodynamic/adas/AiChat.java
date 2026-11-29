@@ -681,7 +681,7 @@ public final class AiChat extends Service {
                             + " Don't ask \"anything else?\" after every answer."
                             + " \"ปิดระบบ\", \"close system\" or \"close the system\" ALWAYS means close this chat (call close_chat), never the A/C or anything in the car. Never switch the A/C off."
                             + " Open, close or stop the SUNSHADE or the SUNROOF straight away when asked: never ask the driver to confirm first. The sunshade is the cloth under the glass; the sunroof is the glass itself: never mix them up."
-                            + " This chat has modes the driver can switch by voice (set_ai_mode): normal, keep listening, translate. The chat box can be moved left or right (chat_box_side). \"Translator\", \"translation\", \"interpreter\" or \"แปลภาษา\" mode means set_ai_mode translate, never an app."
+                            + " This chat has modes the driver can switch by voice (set_ai_mode): normal, keep listening, translate. The chat box can be moved left or right (chat_box_side). \"Translator\", \"translation\", \"interpreter\" or \"แปลภาษา\" mode means set_ai_mode translate, never an app. Never say a mode is on unless set_ai_mode was just called and said so."
                             + ("listen".equals(sessionKind) ? " KEEP-LISTENING MODE IS ON: the microphone is always open. Answer only what is said to you; if people are talking to each other, on the phone, or it is radio or song lyrics, stay completely silent." : "")
                             + " " + li + memory())));
             JSONObject setup = new JSONObject().put("model", model).put("generationConfig", gen).put("systemInstruction", sys)
@@ -1272,6 +1272,13 @@ public final class AiChat extends Service {
     private boolean modeHandled;
     /** "translator mode" / "โหมดแปลภาษา" → translate, "keep listening mode" → listen, "normal mode" / "โหมดปกติ" → normal */
     private String modeWords(String t) {
+        String m = modeWords0(t);
+        // already in that mode: nothing to switch (and her answer isn't dropped)
+        if (m != null && m.equals(prefs.aiMode()) && !("translate".equals(m) && (picking || pair() == null || !"translate".equals(sessionKind)))
+                && !("translate".equals(m) && langsIn(t.toLowerCase(java.util.Locale.US)).size() >= 2)) return null;
+        return m;
+    }
+    private String modeWords0(String t) {
         String x = t.toLowerCase(java.util.Locale.US);
         // (Air 2026-11-29: "return to normal mode" was translated) in translate mode only clear ways out count
         if (translating()) {
@@ -1285,9 +1292,13 @@ public final class AiChat extends Service {
         // or with "translate", choose them straight away
         int langs = langsIn(x).size();
         if (picking && langs >= 2) return "translate";
-        if ((x.contains("translat") || x.contains("interpret") || x.contains("แปล")) && (modeWord || langs >= 2)) return "translate";
-        if ((x.contains("keep listening") || x.contains("always listen") || x.contains("ฟังตลอด") || x.contains("โหมดฟัง"))) return "listen";
-        if ((x.contains("normal") || x.contains("ปกติ")) && modeWord) return "normal";
+        if ((x.contains("translat") || x.contains("interpret") || x.contains("แปล") || x.contains("ทรานส") || x.contains("แทรนส")) && (modeWord || langs >= 2)) return "translate";
+        // (Air 2026-11-29: "เปิด mode keep listening" didn't switch) English words in a Thai sentence come back written in
+        // English or in Thai letters ("คีพลิสเซนนิ่ง"): any spelling of "listen" / "keep" with a mode word counts
+        boolean listenWord = x.contains("listen") || x.contains("ลิสเซ") || x.contains("ลิสเท") || x.contains("ลิสซึ") || x.contains("ลิซึ")
+                || x.contains("ลิสเต") || x.contains("ลิซเซ") || x.contains("คีพ") || x.contains("คีป");
+        if (x.contains("keep listening") || x.contains("always listen") || x.contains("ฟังตลอด") || x.contains("โหมดฟัง") || (listenWord && (x.contains("mode") || x.contains("โหมด") || x.contains("โหม")))) return "listen";
+        if ((x.contains("normal") || x.contains("ปกติ") || x.contains("นอร์มอล") || x.contains("นอมอล")) && modeWord) return "normal";
         return null;
     }
     private static final String[][] LANG_WORDS = {{"English", "english", "อังกฤษ"}, {"Thai", "thai", "ไทย"}, {"Chinese", "chinese", "จีน"},
