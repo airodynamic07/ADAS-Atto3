@@ -62,7 +62,7 @@ final class HistoryOverlay extends FrameLayout {
         sv.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
         sv.addView(list, new ScrollView.LayoutParams(-1, -2));
         col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView hint = Ui.text(c, "scroll for older days · tap a month to open its days", 11, th.muted, false);
+        TextView hint = Ui.text(c, "tap a month to see its days · tap again to fold it", 11, th.muted, false);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, Ui.dp(c, 4), 0, 0);
         col.addView(hint);
@@ -104,10 +104,11 @@ final class HistoryOverlay extends FrameLayout {
             for (Map.Entry<String, List<Map.Entry<String, double[]>>> me : ye.getValue().entrySet()) {
                 String m = me.getKey();
                 int mi = Integer.parseInt(m.substring(5, 7)) - 1;
-                boolean current = m.equals(thisMonth), monthOpen = current || open.contains(m);
+                // (Air 2026-11-30) this month folded too, like Every day Map: tap a month to see its days
+                boolean current = m.equals(thisMonth), monthOpen = open.contains(m);
                 double[] mt = new double[4];
                 for (Map.Entry<String, double[]> d : me.getValue()) add(mt, d.getValue());
-                list.addView(heading(MONTHS[mi] + " " + y + (current ? "" : monthOpen ? " ⌄" : " ›"), current ? null : () -> toggle(m)));
+                list.addView(heading((monthOpen ? "▾ " : "▸ ") + MONTHS[mi] + " " + y + "   ·   " + me.getValue().size() + (me.getValue().size() == 1 ? " day" : " days"), () -> toggle(m)));
                 list.addView(total(current ? "Month so far" : cap(MONTHS[mi]) + " total", mt, MONTH_COL));
                 if (!monthOpen) continue;
                 List<Map.Entry<String, double[]>> days = me.getValue();
