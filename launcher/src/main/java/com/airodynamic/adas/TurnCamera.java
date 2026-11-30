@@ -164,7 +164,10 @@ public final class TurnCamera implements CarData.Listener {
             @SuppressWarnings("deprecation") int type = android.view.WindowManager.LayoutParams.TYPE_PHONE;
             android.view.WindowManager.LayoutParams wl = new android.view.WindowManager.LayoutParams(r[2], r[3], type,
                     android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                            // (Air 2026-11-30: the pop-up sat too low, over the graph) screen coordinates, like the place it
+                            // was measured in: without this Android pushed it down by the status bar's height
+                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     android.graphics.PixelFormat.OPAQUE);
             wl.gravity = Gravity.TOP | Gravity.START;
             wl.x = r[0]; wl.y = r[1];
