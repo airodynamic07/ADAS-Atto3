@@ -445,6 +445,19 @@ public final class TripEnergy implements CarData.Listener {
     // restart started a new one. It is saved every 15 s; on start it comes back if the car was seen less than
     // 10 minutes ago (the same rule that starts a new trip).
     private long savedTripAt;
+    /** (Air 2026-11-30: "started the car, This trip didn't go back to 0") why each trip started or was kept, for
+     *  Settings → Developer → Trip numbers (last 12 lines) */
+    void tripLog(String what) {
+        try {
+            String t = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(new java.util.Date());
+            String old = store.getString("trip_log", "");
+            String all = old + t + "  " + what + "\n";
+            String[] lines = all.split("\n");
+            if (lines.length > 12) all = android.text.TextUtils.join("\n", java.util.Arrays.copyOfRange(lines, lines.length - 12, lines.length)) + "\n";
+            store.edit().putString("trip_log", all).apply();
+        } catch (Throwable ignored) { }
+    }
+    public String tripLogText() { return store == null ? "" : store.getString("trip_log", ""); }
     private void saveTrip() {
         try {
             long boot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime();
@@ -473,12 +486,12 @@ public final class TripEnergy implements CarData.Listener {
             if (js.isEmpty()) return;
             org.json.JSONObject o = new org.json.JSONObject(js);
             long last = o.optLong("lastAt", 0);
-            if (last == 0 || System.currentTimeMillis() - last > NEW_TRIP_GAP_MS) return;   // a new trip
+            if (last == 0 || System.currentTimeMillis() - last > NEW_TRIP_GAP_MS) { tripLog("launcher start: car last seen " + (last == 0 ? "never" : (System.currentTimeMillis() - last) / 60000 + " min ago") + " → new trip"); return; }
             // (Air 2026-11-29: "turned the car off, This trip didn't go back to 0") turning the car off restarts the head
             // unit: a different start-up time than when it was saved = the car was off = a new trip. An update keeps it.
             long boot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime();
-            if (Math.abs(boot - o.optLong("boot", boot)) > 60_000) return;
-            if (o.optBoolean("pending", false)) return;   // the car was being turned off when it was saved
+            if (Math.abs(boot - o.optLong("boot", boot)) > 60_000) { tripLog("launcher start: head unit restarted → new trip"); return; }
+            if (o.optBoolean("pending", false)) { tripLog("launcher start: car was turned off → new trip"); return; }   // the car was being turned off when it was saved
             startedAt = o.optLong("startedAt", 0); lastAt = last;
             km = o.optDouble("km", 0); kwh = o.optDouble("kwh", 0); regenKwh = o.optDouble("regen", 0);
             rawTripKm = o.optDouble("rawKm", 0); rawTripKwh = o.optDouble("rawKwh", 0); socUsedPct = o.optDouble("soc", 0);
@@ -494,6 +507,7 @@ public final class TripEnergy implements CarData.Listener {
                 p.brake = Integer.parseInt(x[6]); p.decelG = d(x[7]); p.regen = "1".equals(x[8]); p.alt = d(x[9]);
                 points.add(p);
             }
+            tripLog("launcher start (update?): trip kept, " + String.format(java.util.Locale.US, "%.1f", km) + " km");
         } catch (Throwable e) { points.clear(); startedAt = 0; }
     }
 
@@ -519,11 +533,13 @@ public final class TripEnergy implements CarData.Listener {
             // (user, 2026-11-21) a new trip only when the car is turned off, or with Reset. Locking / unlocking the
             // doors or waiting parked never starts one. "Turned off": the car's power reading goes off, or the head
             // unit was asleep for 10 minutes (no readings at all, below).
-            if (lastPower >= 2 && s.powerLevel >= 0 && s.powerLevel <= 1) { newTripPending = true; saveTrip(); }   // saved at once: the head unit may switch off next
+            if (lastPower >= 2 && s.powerLevel >= 0 && s.powerLevel <= 1) { newTripPending = true; saveTrip(); tripLog("car power " + lastPower + " → " + s.powerLevel + ": turned off"); }
+            if (s.powerLevel >= 0 && s.powerLevel != lastPower && !(lastPower >= 2 && s.powerLevel <= 1)) tripLog("car power " + lastPower + " → " + s.powerLevel);   // saved at once: the head unit may switch off next
             if (s.powerLevel >= 0) lastPower = s.powerLevel;
             boolean startNew = newTripPending && !parkedNow;
             if (startNew) newTripPending = false;
             if (startNew || startedAt == 0 || (lastAt > 0 && s.at - lastAt > NEW_TRIP_GAP_MS)) {
+                tripLog("new trip: " + (startNew ? "car turned off and on" : startedAt == 0 ? "first reading" : "no readings for " + (s.at - lastAt) / 60000 + " min"));
                 startedAt = s.at; km = kwh = regenKwh = 0; rawTripKm = rawTripKwh = 0; segKm = segKwh = segSpeedSum = 0; segN = 0;
                 startRemain = Double.NaN; points.clear(); lastAt = 0; clearStats(); lastLeft = Double.NaN; socUsedPct = 0; lastSocSeen = Double.NaN;
             }

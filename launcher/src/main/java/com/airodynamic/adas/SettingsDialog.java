@@ -334,6 +334,7 @@ public final class SettingsDialog {
         // trip distance and energy are checked against the car's own counters (user, 2026-11-14)
         section(c, gDev, th, "Trip numbers · check against the car");
         gDev.addView(Ui.text(c, TripEnergy.get(c).checkInfo(), 13, th.muted, false));
+        gDev.addView(Ui.text(c, "Why trips started (send a photo to Claude):\n" + TripEnergy.get(c).tripLogText(), 13, th.muted, false));
 
         section(c, gDev, th, "Problems");
         LinearLayout pb = row(c);
