@@ -61,7 +61,13 @@ final class RangeGraph extends LinearLayout {
             // the views are meant to differ
             // (Air 2026-11-25: Today showed NEDC 165 / WLTP 141 after a night's charge) the battery is fuller than when this
             // view started: it was charged, so the official lines start again from the % now
-            if (!Double.isNaN(soc) && soc > soc0 + 2) { soc0 = soc; this.health = health; xRef = x; }
+            if (!Double.isNaN(soc) && soc > soc0 + 2) {
+                soc0 = soc; this.health = health; xRef = x;
+                // (Air 2026-11-30: Today's My range started low and climbed) My range starts again on the WLTP point too,
+                // and the points from before charging at this same place (parked while charging) are dropped
+                sm = Double.NaN;
+                while (!pts.isEmpty() && pts.get(pts.size() - 1)[0] > x - 0.5) pts.remove(pts.size() - 1);
+            }
             if (!pts.isEmpty() && x < pts.get(pts.size() - 1)[0]) x = pts.get(pts.size() - 1)[0];   // distance never goes back
             double w = Math.max(0, x - xRef);
             double wl = ref(1, x);
