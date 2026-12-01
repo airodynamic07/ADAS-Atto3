@@ -74,7 +74,7 @@ final class RangeGraph extends LinearLayout {
             // starts on the WLTP point, slides into your own range over the first 5 km
             double target = Double.isNaN(own) ? wl : (1 - Math.min(1, w / 5)) * wl + Math.min(1, w / 5) * own;
             if (Double.isNaN(sm)) sm = wl;
-            else if (x > lastX) sm += (target - sm) * Math.min(1, (x - lastX) / 0.5);   // (Air 2026-12-01: felt late) smoothed over ~0.5 km instead of 2
+            else if (x > lastX) sm += (target - sm) * Math.min(1, (x - lastX) / 1.0);   // (Air 2026-12-01) ~1 km: quick, and with the smoothly sliding window no jitter
             lastX = x;
             double[] p = {x, sm};
             int n = pts.size();

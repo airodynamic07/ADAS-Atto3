@@ -290,10 +290,20 @@ public final class TripEnergy implements CarData.Listener {
     public synchronized double myAvgRecent() {
         l50Load();
         if (last50.size() < 10) return Double.NaN;
-        double s15 = 0, s5 = 0; int n = 0;
+        // (Air 2026-12-01: "make sure it doesn't jitter") a window that slides smoothly with every metre: the km being
+        // driven now counts as far as it has gone, and the oldest km of the window only for the part still inside.
+        // Before, the window jumped once a km, which made the line step.
+        double f = Math.max(0, Math.min(1, l50Km));
+        double e15 = window(15, f), e5 = window(5, f);
+        int n15 = Math.min(15, last50.size()), n5 = Math.min(5, last50.size());
+        return (e15 + e5) / (n15 + n5) * 100;
+    }
+    /** energy (kWh) of the last n km: the km in progress + n full km, the oldest only for its part still inside */
+    private double window(int n, double f) {
         java.util.Iterator<Double> it = last50.descendingIterator();
-        while (it.hasNext() && n < 15) { double d = it.next(); s15 += d; if (n < 5) s5 += d; n++; }
-        return (s15 + s5) / (n + Math.min(5, n)) * 100;
+        double sum = l50Kwh; int k = 0, m = Math.min(n, last50.size());
+        while (it.hasNext() && k < m) { double d = it.next(); k++; sum += k == m ? d * (1 - f) : d; }
+        return sum;
     }
 
     public synchronized double myAvg50() {
