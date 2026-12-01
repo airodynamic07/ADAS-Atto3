@@ -301,14 +301,21 @@ public final class SettingsDialog {
         // (Air 2026-12-01) how quickly My range follows a change of driving
         section(c, gGraph, th, "My range: looks back " + prefs.myPastKm() + " km · expects the next " + prefs.myAheadKm()
                 + " km like your latest 5 km (fewer = quicker, more = calmer)");
-        LinearLayout mp = row(c);
-        mp.addView(Ui.text(c, "Back", 13, th.muted, false));
-        for (int km : new int[]{10, 15, 20, 30, 50}) mp.addView(Ui.chip(c, km + " km", prefs.myPastKm() == km, th, v -> { prefs.setMyPastKm(km); redo.run(); }), weight(c));
-        gGraph.addView(mp);
-        LinearLayout ma = row(c);
-        ma.addView(Ui.text(c, "Ahead", 13, th.muted, false));
-        for (int km : new int[]{0, 3, 5, 10}) ma.addView(Ui.chip(c, km + " km", prefs.myAheadKm() == km, th, v -> { prefs.setMyAheadKm(km); redo.run(); }), weight(c));
-        gGraph.addView(ma);
+        // (Air 2026-12-01) Back and Ahead in two rows of five equal columns, lined up under each other
+        int[][] opts = {{10, 20, 30, 40, 50}, {0, 5, 10, 15, -1}};
+        String[] names = {"Back", "Ahead"};
+        for (int r = 0; r < 2; r++) {
+            LinearLayout rw = row(c);
+            TextView lab = Ui.text(c, names[r], 13, th.muted, false);
+            rw.addView(lab, new LinearLayout.LayoutParams(Ui.dp(c, 64), -2));
+            final boolean back = r == 0;
+            for (int km : opts[r]) {
+                if (km < 0) { rw.addView(new View(c), weight(c)); continue; }   // empty slot: keeps the columns lined up
+                boolean on = back ? prefs.myPastKm() == km : prefs.myAheadKm() == km;
+                rw.addView(Ui.chip(c, km + " km", on, th, v -> { if (back) prefs.setMyPastKm(km); else prefs.setMyAheadKm(km); redo.run(); }), weight(c));
+            }
+            gGraph.addView(rw);
+        }
 
         section(c, gGraph, th, "Tyre pressure unit");
         LinearLayout tu = row(c);
