@@ -134,8 +134,8 @@ public final class Ambient implements CarData.Listener {
         boolean first = lastGear < 0;
         lastGear = g;
         if (first) return;   // only on a real gear change, never at start-up
-        if (!prefs.ambientGear()) { gearReport = "gear " + Prefs.GEARS[g] + ": 'Ambient light by gear' is Off"; toast("Ambient: " + gearReport); return; }
-        if (overLimit || doorWarn) { toast("Ambient: gear " + Prefs.GEARS[g] + " skipped (warning colour active)"); return; }
+        if (!prefs.ambientGear()) { gearReport = "gear " + Prefs.GEARS[g] + ": 'Ambient light by gear' is Off"; return; }
+        if (overLimit || doorWarn) return;   // warning colour active
         final int col = prefs.ambientColour(g), gi = g;
         apply(col, prefs.ambientStyle());
         // the car may set its own colour just after a gear change: send ours again a moment later
@@ -144,7 +144,7 @@ public final class Ambient implements CarData.Listener {
             Object back = CarData.get(c).ambient("getIALColor", 1);
             gearReport = "gear " + Prefs.GEARS[gi] + " at " + new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date())
                     + ": sent colour " + col + ", car now reports " + back;
-            toast("Ambient: " + gearReport);   // temporary, to see what the car does (2026-11-11)
+            // (Air 2026-12-01: "I don't want this pop-up") no message: the result stays in gearReport for Settings
         }, 1800);
     }
 
