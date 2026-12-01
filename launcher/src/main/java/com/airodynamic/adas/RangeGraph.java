@@ -258,7 +258,8 @@ final class RangeGraph extends LinearLayout {
         static double ownRange(Context c, CarData.State s) {
             double left = !Double.isNaN(s.battLeftKwh) ? s.battLeftKwh : !Double.isNaN(s.socPct) ? s.socPct / 100 * 60.48 * (Double.isNaN(s.healthPct) ? 1 : s.healthPct / 100.0) : Double.NaN;
             TripEnergy te = TripEnergy.get(c);
-            double mine = te.myAvgRecent();
+            Prefs pr = new Prefs(c);
+            double mine = te.myAvgRecent(pr.myPastKm(), pr.myAheadKm());
             if (Double.isNaN(mine)) mine = te.myAvg50();
             if (Double.isNaN(mine)) mine = s.last50;
             return !Double.isNaN(left) && !Double.isNaN(mine) && mine > 3 ? left / mine * 100 : Double.NaN;

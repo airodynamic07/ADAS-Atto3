@@ -298,6 +298,18 @@ public final class SettingsDialog {
         }), weight(c));
         gVoice.addView(aw3);
 
+        // (Air 2026-12-01) how quickly My range follows a change of driving
+        section(c, gGraph, th, "My range: looks back " + prefs.myPastKm() + " km · expects the next " + prefs.myAheadKm()
+                + " km like your latest 5 km (fewer = quicker, more = calmer)");
+        LinearLayout mp = row(c);
+        mp.addView(Ui.text(c, "Back", 13, th.muted, false));
+        for (int km : new int[]{10, 15, 20, 30, 50}) mp.addView(Ui.chip(c, km + " km", prefs.myPastKm() == km, th, v -> { prefs.setMyPastKm(km); redo.run(); }), weight(c));
+        gGraph.addView(mp);
+        LinearLayout ma = row(c);
+        ma.addView(Ui.text(c, "Ahead", 13, th.muted, false));
+        for (int km : new int[]{0, 3, 5, 10}) ma.addView(Ui.chip(c, km + " km", prefs.myAheadKm() == km, th, v -> { prefs.setMyAheadKm(km); redo.run(); }), weight(c));
+        gGraph.addView(ma);
+
         section(c, gGraph, th, "Tyre pressure unit");
         LinearLayout tu = row(c);
         for (String[] u : new String[][]{{"psi", "PSI"}, {"bar", "bar"}, {"kpa", "kPa"}}) {

@@ -287,16 +287,17 @@ public final class TripEnergy implements CarData.Listener {
 
     /** (Air 2026-12-01: "My range feels late") the last 15 km, plus the next 5 km expected to be driven like the latest
      *  5 km: (energy of the last 15 km + energy of the last 5 km) ÷ 20 km, so a change of driving shows sooner */
-    public synchronized double myAvgRecent() {
+    public synchronized double myAvgRecent() { return myAvgRecent(15, 5); }
+    /** past km back (sliding smoothly) + ahead km expected to be driven like the latest 5 km (Settings, Air 2026-12-01) */
+    public synchronized double myAvgRecent(int past, int ahead) {
         l50Load();
         if (last50.size() < 10) return Double.NaN;
         // (Air 2026-12-01: "make sure it doesn't jitter") a window that slides smoothly with every metre: the km being
         // driven now counts as far as it has gone, and the oldest km of the window only for the part still inside.
-        // Before, the window jumped once a km, which made the line step.
         double f = Math.max(0, Math.min(1, l50Km));
-        double e15 = window(15, f), e5 = window(5, f);
-        int n15 = Math.min(15, last50.size()), n5 = Math.min(5, last50.size());
-        return (e15 + e5) / (n15 + n5) * 100;
+        int nP = Math.min(Math.max(5, past), last50.size()), n5 = Math.min(5, last50.size());
+        double eP = window(nP, f), rate5 = window(n5, f) / n5;
+        return (eP + Math.max(0, ahead) * rate5) / (nP + Math.max(0, ahead)) * 100;
     }
     /** energy (kWh) of the last n km: the km in progress + n full km, the oldest only for its part still inside */
     private double window(int n, double f) {
