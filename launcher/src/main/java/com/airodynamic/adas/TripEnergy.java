@@ -287,7 +287,7 @@ public final class TripEnergy implements CarData.Listener {
 
     /** (Air 2026-12-01: "My range feels late") the last 15 km, plus the next 5 km expected to be driven like the latest
      *  5 km: (energy of the last 15 km + energy of the last 5 km) ÷ 20 km, so a change of driving shows sooner */
-    public synchronized double myAvgRecent() { return myAvgRecent(15, 5); }
+    public synchronized double myAvgRecent() { return myAvgRecent(20, 5); }
     /** past km back (sliding smoothly) + ahead km expected to be driven like the latest 5 km (Settings, Air 2026-12-01) */
     public synchronized double myAvgRecent(int past, int ahead) {
         l50Load();
