@@ -74,7 +74,7 @@ final class RangeGraph extends LinearLayout {
             // starts on the WLTP point, slides into your own range over the first 5 km
             double target = Double.isNaN(own) ? wl : (1 - Math.min(1, w / 5)) * wl + Math.min(1, w / 5) * own;
             if (Double.isNaN(sm)) sm = wl;
-            else if (x > lastX) sm += (target - sm) * Math.min(1, (x - lastX) / 2.0);   // smoothed over ~2 km: no jitter
+            else if (x > lastX) sm += (target - sm) * Math.min(1, (x - lastX) / 0.5);   // (Air 2026-12-01: felt late) smoothed over ~0.5 km instead of 2
             lastX = x;
             double[] p = {x, sm};
             int n = pts.size();
@@ -254,11 +254,11 @@ final class RangeGraph extends LinearLayout {
             return new double[]{nedc, wltp, ownRange(c, s)};
         }
 
-        /** battery left ÷ your kWh/100 km over the last 20 km (else 50 km, else the car's own figure) × 100 */
+        /** battery left ÷ your kWh/100 km (last 15 km + the latest 5 km once more, else 50 km, else the car's figure) × 100 */
         static double ownRange(Context c, CarData.State s) {
             double left = !Double.isNaN(s.battLeftKwh) ? s.battLeftKwh : !Double.isNaN(s.socPct) ? s.socPct / 100 * 60.48 * (Double.isNaN(s.healthPct) ? 1 : s.healthPct / 100.0) : Double.NaN;
             TripEnergy te = TripEnergy.get(c);
-            double mine = te.myAvg20();
+            double mine = te.myAvgRecent();
             if (Double.isNaN(mine)) mine = te.myAvg50();
             if (Double.isNaN(mine)) mine = s.last50;
             return !Double.isNaN(left) && !Double.isNaN(mine) && mine > 3 ? left / mine * 100 : Double.NaN;

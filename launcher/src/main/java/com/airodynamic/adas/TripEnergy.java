@@ -285,6 +285,17 @@ public final class TripEnergy implements CarData.Listener {
         return sum / n * 100;
     }
 
+    /** (Air 2026-12-01: "My range feels late") the last 15 km, plus the next 5 km expected to be driven like the latest
+     *  5 km: (energy of the last 15 km + energy of the last 5 km) ÷ 20 km, so a change of driving shows sooner */
+    public synchronized double myAvgRecent() {
+        l50Load();
+        if (last50.size() < 10) return Double.NaN;
+        double s15 = 0, s5 = 0; int n = 0;
+        java.util.Iterator<Double> it = last50.descendingIterator();
+        while (it.hasNext() && n < 15) { double d = it.next(); s15 += d; if (n < 5) s5 += d; n++; }
+        return (s15 + s5) / (n + Math.min(5, n)) * 100;
+    }
+
     public synchronized double myAvg50() {
         l50Load();
         if (last50.size() < 10) return Double.NaN;
