@@ -248,8 +248,11 @@ public final class AiChat extends Service {
         main.postDelayed(this::listenAgain, 1500);   // after Gemini's voice has really left the speakers (it heard itself at 0.8 s)
     }
 
+    /** her answer is still coming from Google (a pause in her voice is not the end): set by audio, cleared by turnComplete */
+    private volatile boolean modelTurnOpen;
     private void listenAgain() {
         if (talking || !chatting || speaking || !playQ.isEmpty()) return;
+        if (modelTurnOpen) return;   // (2026-12-02) a gap in her voice brought the music back up mid-answer; turnComplete calls again
         if (translating()) { duckOff(); look(C_ANSWER, pairText() + " · press the wheel mic, talk, press again"); return; }   // walkie-talkie only
         if (picking && !askedQuestion()) { duckOff(); look(C_ANSWER, "tap 2 languages, or press the mic and say them"); return; }
         if (listenMode()) { listenTurn(); return; }
@@ -749,10 +752,11 @@ public final class AiChat extends Service {
                 JSONArray parts = mt.optJSONArray("parts");
                 for (int i = 0; parts != null && i < parts.length(); i++) {
                     JSONObject d = parts.getJSONObject(i).optJSONObject("inlineData");
-                    if (d != null && d.optString("mimeType").startsWith("audio") && !dropReply) playQ.offer(Base64.decode(d.getString("data"), Base64.DEFAULT));
+                    if (d != null && d.optString("mimeType").startsWith("audio") && !dropReply) { modelTurnOpen = true; playQ.offer(Base64.decode(d.getString("data"), Base64.DEFAULT)); }
                 }
             }
-            if (sc.optBoolean("interrupted")) playQ.clear();
+            if (sc.optBoolean("interrupted")) { playQ.clear(); modelTurnOpen = false; }
+            if (sc.optBoolean("turnComplete")) modelTurnOpen = false;
             if (sc.optBoolean("turnComplete") && dropReply) { dropReply = false; return; }
             if (sc.optBoolean("turnComplete")) main.post(() -> { awaitingAnswer = false; remember(you.toString(), gem.toString()); lastAnswer = gem.toString(); newTurn = true; lastActive = System.currentTimeMillis(); if (playQ.isEmpty() && !speaking) answerDone(); });
         } catch (Exception ignored) { }
@@ -824,7 +828,7 @@ public final class AiChat extends Service {
     private void onReady() {
         if (!chatting) return;
         ready = true;
-        dropReply = false;   // a fresh connection: nothing old left to drop
+        dropReply = false; modelTurnOpen = false;   // a fresh connection: nothing old left to drop
         retries = 0;
         if (micThread != null && micThread.isAlive()) { setState("connected"); if (pendingTalk) { pendingTalk = false; startTalk(); } afterReady(); return; }   // reconnected
         setState("connected");
@@ -850,7 +854,7 @@ public final class AiChat extends Service {
                 try {
                     byte[] a = playQ.poll(200, TimeUnit.MILLISECONDS);
                     if (a == null) { if (speaking) { speaking = false; lastActive = System.currentTimeMillis(); main.post(this::answerDone); } continue; }
-                    if (!speaking) { speaking = true; main.post(() -> { main.removeCallbacks(hideLater); if (!talking) look(C_ANSWER, "answering…"); if (savedVol > 0) duckTo(4); }); }
+                    if (!speaking) { speaking = true; main.post(() -> { main.removeCallbacks(hideLater); if (!talking) look(C_ANSWER, "answering…"); duckTo(12); }); }   // (Air 2026-12-02: music not lowered while she answers) always, 12 dB
                     AudioTrack t = track;
                     if (t != null) { if (voiceGain > 1.01f) louder(a, voiceGain); t.write(a, 0, a.length); }   // (2026-11-28) the big boost made her voice crackle
                 } catch (InterruptedException e) { return; } catch (Throwable ignored) { }
@@ -950,7 +954,7 @@ public final class AiChat extends Service {
     // the launcher asks Android to "duck" the other apps (music, YouTube) while she listens and talks. Her voice plays at
     // the normal media volume, as before.
     private android.media.AudioFocusRequest duckReq;
-    private void duckOn() { duckTo(speaking ? 4 : 24); }
+    private void duckOn() { duckTo(speaking ? 12 : 24); }
     /** (Air 2026-11-28: "with music I have to shout") the music goes down a lot while she LISTENS (about 24 dB, so the
      *  microphone hears you, not the song), and back up to about 10 dB down while she SPEAKS, with her voice made louder by
      *  the same amount. Back to normal when she has finished. */
@@ -1003,7 +1007,7 @@ public final class AiChat extends Service {
 
     private void endChat() {
         if (!chatting) return;
-        chatting = false; ready = false; speaking = false; talking = false; activityOpen = false; pendingTalk = false; autoEnd = false; awaitingAnswer = false;
+        chatting = false; ready = false; speaking = false; talking = false; activityOpen = false; pendingTalk = false; autoEnd = false; awaitingAnswer = false; modelTurnOpen = false;
         duckOff();
         if (control != null) new Thread(() -> control.resumeAfterListening()).start();
         main.removeCallbacks(hideLater);
