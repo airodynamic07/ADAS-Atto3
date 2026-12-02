@@ -45,8 +45,34 @@ public final class TripEnergy implements CarData.Listener {
             CarData.get(c).addListener(instance);
             instance.startGps(c.getApplicationContext());
             RangeGraph.Rec.get(c);   // the range graph records all the time too, after this counter (user, 2026-11-21)
+            instance.watchScreen(c.getApplicationContext());
         }
         return instance;
+    }
+
+    // ---- (Air 2026-12-02: "turned the car off and on, This trip didn't go to 0, the next time it did") a short stop:
+    // the head unit only went to standby (no restart, under 10 minutes) and the car's "power off" reading was missed.
+    // The screen going off while parked, for a minute or more, now also means the car was turned off.
+    private volatile boolean parkedLast;
+    private long screenOffAt;
+    private boolean offWhileParked;
+    private void watchScreen(Context app) {
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF);
+            f.addAction(android.content.Intent.ACTION_SCREEN_ON);
+            app.registerReceiver(new android.content.BroadcastReceiver() {
+                @Override public void onReceive(Context c, android.content.Intent i) {
+                    synchronized (TripEnergy.this) {
+                        if (android.content.Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { screenOffAt = System.currentTimeMillis(); offWhileParked = parkedLast; }
+                        else if (screenOffAt > 0) {
+                            long min = (System.currentTimeMillis() - screenOffAt) / 1000;
+                            if (offWhileParked && min >= 60 && !newTripPending) { newTripPending = true; saveTrip(); tripLog("screen was off " + min / 60 + " min " + min % 60 + " s while parked: car turned off"); }
+                            screenOffAt = 0;
+                        }
+                    }
+                }
+            }, f);
+        } catch (Throwable ignored) { }
     }
 
     // ---- GPS height for the graph's hill shape (read only; GPS height wobbles a few metres)
@@ -552,6 +578,7 @@ public final class TripEnergy implements CarData.Listener {
             // (user, 2026-11-16: trip "since 19:42" the evening before, Drive 11:57) the head unit kept running overnight, so the
             // 10-minute gap never happened. Parked (not in R/N/D, not rolling) for 10 minutes = the next drive is a new trip.
             boolean parkedNow = (Double.isNaN(s.speedKmh) || s.speedKmh < 1) && s.gear < 2;
+            parkedLast = parkedNow;
             // (user, 2026-11-21) a new trip only when the car is turned off, or with Reset. Locking / unlocking the
             // doors or waiting parked never starts one. "Turned off": the car's power reading goes off, or the head
             // unit was asleep for 10 minutes (no readings at all, below).
