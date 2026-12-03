@@ -49,6 +49,16 @@ public final class AiChat extends Service {
             "models/gemini-live-2.5-flash-preview",
             "models/gemini-2.0-flash-live-001"};
 
+    /** the model chosen in Settings first, then the launcher's own list (Air 2026-12-03) */
+    private String[] models() {
+        String m = prefs.aiModel();
+        if (m.isEmpty()) return MODELS;
+        java.util.List<String> l = new java.util.ArrayList<>();
+        l.add(m.startsWith("models/") ? m : "models/" + m);
+        for (String x : MODELS) if (!l.contains(x)) l.add(x);
+        return l.toArray(new String[0]);
+    }
+
     static void sync(Context c) {
         Intent i = new Intent(c, AiChat.class);
         try {
@@ -559,7 +569,7 @@ public final class AiChat extends Service {
         ws = http.newWebSocket(new Request.Builder().url(url).build(), new WebSocketListener() {
             // each model is tried first with the quick end-of-speech setting, then without it (in case Google refuses it)
             // each model is tried first in walkie-talkie mode (the app says when you start and stop), then without it
-            @Override public void onOpen(WebSocket s, Response r) { manual = idx % 2 == 0; s.send(setupJson(MODELS[idx / 2], manual)); }
+            @Override public void onOpen(WebSocket s, Response r) { manual = idx % 2 == 0; s.send(setupJson(models()[idx / 2], manual)); }
             @Override public void onMessage(WebSocket s, String text) { handle(text); }
             @Override public void onMessage(WebSocket s, ByteString bytes) { handle(bytes.utf8()); }
             @Override public void onClosed(WebSocket s, int code, String reason) { closed(idx, code, reason); }
@@ -572,7 +582,7 @@ public final class AiChat extends Service {
     private void closed(int idx, int code, String reason) {
         main.post(() -> {
             if (!chatting) return;
-            if (!ready && idx == modelIdx && modelIdx + 1 < MODELS.length * 2 && code != 1006 && code != -1) {   // this model refused: try the next
+            if (!ready && idx == modelIdx && modelIdx + 1 < models().length * 2 && code != 1006 && code != -1) {   // this model refused: try the next
                 modelIdx++;
                 connect();
                 return;
@@ -854,7 +864,7 @@ public final class AiChat extends Service {
                 try {
                     byte[] a = playQ.poll(200, TimeUnit.MILLISECONDS);
                     if (a == null) { if (speaking) { speaking = false; lastActive = System.currentTimeMillis(); main.post(this::answerDone); } continue; }
-                    if (!speaking) { speaking = true; main.post(() -> { main.removeCallbacks(hideLater); if (!talking) look(C_ANSWER, "answering…"); duckTo(12); }); }   // (Air 2026-12-02: music not lowered while she answers) always, 12 dB
+                    if (!speaking) { speaking = true; main.post(() -> { main.removeCallbacks(hideLater); if (!talking) look(C_ANSWER, "answering…"); duckTo(18); }); }   // (Air 2026-12-02/03) music 18 dB down all through her answer
                     AudioTrack t = track;
                     if (t != null) { if (voiceGain > 1.01f) louder(a, voiceGain); t.write(a, 0, a.length); }   // (2026-11-28) the big boost made her voice crackle
                 } catch (InterruptedException e) { return; } catch (Throwable ignored) { }
@@ -954,7 +964,7 @@ public final class AiChat extends Service {
     // the launcher asks Android to "duck" the other apps (music, YouTube) while she listens and talks. Her voice plays at
     // the normal media volume, as before.
     private android.media.AudioFocusRequest duckReq;
-    private void duckOn() { duckTo(speaking ? 12 : 24); }
+    private void duckOn() { duckTo(speaking ? 18 : 24); }
     /** (Air 2026-11-28: "with music I have to shout") the music goes down a lot while she LISTENS (about 24 dB, so the
      *  microphone hears you, not the song), and back up to about 10 dB down while she SPEAKS, with her voice made louder by
      *  the same amount. Back to normal when she has finished. */
@@ -976,7 +986,9 @@ public final class AiChat extends Service {
                 }
             } catch (Throwable ignored) { }
             if (db <= 0) { to = Math.max(1, Math.round(cur * (wantDb > 15 ? 0.4f : 0.7f))); db = wantDb > 15 ? 14 : 6; }   // the car can't say
-            voiceGain = (float) Math.min(3.2, Math.pow(10, db / 20));
+            // (Air 2026-12-03: her voice sounds better on the phone) only a small boost (max ~1.6x): the big one made her
+            // voice rough; the music goes further down instead
+            voiceGain = (float) Math.min(1.6, Math.pow(10, db / 20));
             if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != to) am.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0);
             if (savedVol <= 0) savedVol = cur;
             duckedVol = to;

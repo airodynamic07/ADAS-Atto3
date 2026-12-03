@@ -51,6 +51,9 @@ public final class Prefs {
     public void setAiChat(boolean on) { p.edit().putBoolean("aiChat", on).apply(); }
     public String aiKey() { return p.getString("aiKey", "").trim(); }
     public void setAiKey(String k) { p.edit().putString("aiKey", k == null ? "" : k.trim()).apply(); }
+    /** (Air 2026-12-03) the Gemini voice model chosen in Settings ("" = the launcher's own choice) */
+    public String aiModel() { return p.getString("aiModel", ""); }
+    public void setAiModel(String m) { p.edit().putString("aiModel", m).apply(); }
     public String aiVoice() { return p.getString("aiVoice", "Aoede"); }
     public void setAiVoice(String v) { p.edit().putString("aiVoice", v).apply(); }
     public String aiLang() { return p.getString("aiLang", "auto"); }

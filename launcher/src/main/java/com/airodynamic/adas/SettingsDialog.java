@@ -199,6 +199,56 @@ public final class SettingsDialog {
                     .setNegativeButton("Cancel", null).show();
         }), weight(c));
         gVoice.addView(ai);
+        // (Air 2026-12-03: "Gemini sounds better on the phone") choose which Gemini voice model she uses: the list comes from
+        // Google for this key (only the models that can talk live)
+        String curModel = prefs.aiModel().isEmpty() ? "automatic" : prefs.aiModel().replace("models/", "");
+        LinearLayout vmRow = row(c);
+        vmRow.addView(Ui.chip(c, "Voice model: " + curModel + " ›", false, th, v -> {
+            if (prefs.aiKey().isEmpty()) { android.widget.Toast.makeText(c, "Add your API key first", android.widget.Toast.LENGTH_LONG).show(); return; }
+            android.widget.Toast.makeText(c, "Asking Google which voice models your key can use…", android.widget.Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                final java.util.List<String> found = new java.util.ArrayList<>();
+                String err = null;
+                try {
+                    String page = "";
+                    do {
+                        java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key="
+                                + java.net.URLEncoder.encode(prefs.aiKey(), "UTF-8") + (page.isEmpty() ? "" : "&pageToken=" + java.net.URLEncoder.encode(page, "UTF-8"))).openConnection();
+                        con.setConnectTimeout(10000); con.setReadTimeout(15000);
+                        java.io.InputStream in = con.getResponseCode() < 400 ? con.getInputStream() : con.getErrorStream();
+                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[8192]; int n;
+                        while (in != null && (n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                        org.json.JSONObject o = new org.json.JSONObject(bo.toString("UTF-8"));
+                        if (o.has("error")) { err = o.getJSONObject("error").optString("message"); break; }
+                        org.json.JSONArray ms = o.optJSONArray("models");
+                        for (int i = 0; ms != null && i < ms.length(); i++) {
+                            org.json.JSONObject m = ms.getJSONObject(i);
+                            org.json.JSONArray gm = m.optJSONArray("supportedGenerationMethods");
+                            if (gm != null && gm.toString().contains("bidiGenerateContent")) found.add(m.optString("name").replace("models/", ""));
+                        }
+                        page = o.optString("nextPageToken", "");
+                    } while (!page.isEmpty());
+                } catch (Exception e) { err = e.getClass().getSimpleName(); }
+                final String fe = err;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    if (fe != null || found.isEmpty()) {
+                        new AlertDialog.Builder(c).setTitle("Voice models").setMessage(fe != null ? "Google said: " + fe : "No live voice models found for this key.")
+                                .setPositiveButton("OK", null).show();
+                        return;
+                    }
+                    java.util.Collections.sort(found, java.util.Collections.reverseOrder());   // newest names first
+                    final String[] items = new String[found.size() + 1];
+                    items[0] = "Automatic (the launcher's choice)";
+                    for (int i = 0; i < found.size(); i++) items[i + 1] = found.get(i);
+                    new AlertDialog.Builder(c).setTitle("Voice model (her next chat uses it)").setItems(items, (d, w) -> {
+                        prefs.setAiModel(w == 0 ? "" : found.get(w - 1));
+                        redo.run();
+                    }).setNegativeButton("Cancel", null).show();
+                });
+            }).start();
+        }), weight(c));
+        gVoice.addView(vmRow);
         // (Air 2026-11-28) how long she remembers what you talked about
         LinearLayout mem = row(c);
         for (int dd : new int[]{1, 3, 7, 30}) {
