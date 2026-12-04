@@ -208,6 +208,7 @@ public final class AiChat extends Service {
         heard = false; activityOpen = false; lastVoiceAt = 0;
         talking = true;
         look(C_LISTEN, "listening… speak now");
+        if (!speaking) { final CarControl cc = control; musicOn = musicAtStart || cc == null || cc.musicPlaying(); }
         if (!speaking) duckTo(24); else duckOn();   // (Air 2026-11-27) music down only while you talk and she answers
         if (!silentStart) beep();
         silentStart = false;
@@ -538,6 +539,9 @@ public final class AiChat extends Service {
         String key = prefs.aiKey();
         if (key.isEmpty()) { status("Natee chat: add your Gemini API key in Settings → AI chat"); return; }
         chatting = true; ready = false; retries = 0; picking = false;
+        // music playing when the chat opens (before her own sound starts, so Android's "music active" means real music)
+        try { musicAtStart = ((AudioManager) getSystemService(AUDIO_SERVICE)).isMusicActive() || (control != null && control.musicPlaying()); } catch (Throwable e) { musicAtStart = true; }
+        musicOn = musicAtStart;
         talking = false; activityOpen = false; pendingTalk = true;
         duckOn();
         lastActive = System.currentTimeMillis();
@@ -864,7 +868,7 @@ public final class AiChat extends Service {
                 try {
                     byte[] a = playQ.poll(200, TimeUnit.MILLISECONDS);
                     if (a == null) { if (speaking) { speaking = false; lastActive = System.currentTimeMillis(); main.post(this::answerDone); } continue; }
-                    if (!speaking) { speaking = true; main.post(() -> { main.removeCallbacks(hideLater); if (!talking) look(C_ANSWER, "answering…"); duckTo(18); }); }   // (Air 2026-12-02/03) music 18 dB down all through her answer
+                    if (!speaking) { speaking = true; main.post(() -> { main.removeCallbacks(hideLater); if (!talking) look(C_ANSWER, "answering…"); duckTo(8); }); }   // (Air 2026-12-04) music 8 dB down through her answer, her voice boosted back (too quiet at 18)
                     AudioTrack t = track;
                     if (t != null) { if (voiceGain > 1.01f) louder(a, voiceGain); t.write(a, 0, a.length); }   // (2026-11-28) the big boost made her voice crackle
                 } catch (InterruptedException e) { return; } catch (Throwable ignored) { }
@@ -964,11 +968,15 @@ public final class AiChat extends Service {
     // the launcher asks Android to "duck" the other apps (music, YouTube) while she listens and talks. Her voice plays at
     // the normal media volume, as before.
     private android.media.AudioFocusRequest duckReq;
-    private void duckOn() { duckTo(speaking ? 18 : 24); }
+    private void duckOn() { duckTo(speaking ? 8 : 24); }
     /** (Air 2026-11-28: "with music I have to shout") the music goes down a lot while she LISTENS (about 24 dB, so the
      *  microphone hears you, not the song), and back up to about 10 dB down while she SPEAKS, with her voice made louder by
      *  the same amount. Back to normal when she has finished. */
+    /** (Air 2026-12-04: "her voice is far too low, even with no music") the volume is only turned down when music is
+     *  really playing; with no music her voice plays at the normal volume. Checked when you start talking. */
+    private volatile boolean musicOn = true, musicAtStart = true;
     private void duckTo(float wantDb) {
+        if (!musicOn && savedVol <= 0) return;
         try {
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
             int cur = savedVol > 0 ? savedVol : am.getStreamVolume(AudioManager.STREAM_MUSIC);
@@ -988,7 +996,7 @@ public final class AiChat extends Service {
             if (db <= 0) { to = Math.max(1, Math.round(cur * (wantDb > 15 ? 0.4f : 0.7f))); db = wantDb > 15 ? 14 : 6; }   // the car can't say
             // (Air 2026-12-03: her voice sounds better on the phone) only a small boost (max ~1.6x): the big one made her
             // voice rough; the music goes further down instead
-            voiceGain = (float) Math.min(1.6, Math.pow(10, db / 20));
+            voiceGain = (float) Math.min(2.0, Math.pow(10, db / 20));
             if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != to) am.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0);
             if (savedVol <= 0) savedVol = cur;
             duckedVol = to;

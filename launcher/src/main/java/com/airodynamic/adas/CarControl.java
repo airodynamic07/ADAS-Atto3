@@ -905,6 +905,18 @@ final class CarControl {
         } catch (Throwable ignored) { }
     }
 
+    /** (Air 2026-12-04) is any app playing music right now (a media session in "playing")? */
+    boolean musicPlaying() {
+        try {
+            android.media.session.MediaSessionManager m = (android.media.session.MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            for (android.media.session.MediaController mc : m.getActiveSessions(NowPlaying.component(c))) {
+                android.media.session.PlaybackState st = mc.getPlaybackState();
+                if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) return true;
+            }
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
     private android.media.session.MediaController musicSession() {
         try {
             android.media.session.MediaSessionManager m = (android.media.session.MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
