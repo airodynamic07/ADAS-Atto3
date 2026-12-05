@@ -27,7 +27,7 @@ public final class SettingsDialog {
         final boolean[] redoing = {false};
         Runnable redo = () -> { redoing[0] = true; dlg[0].dismiss(); host.rebuild(); show(c, prefs.theme(), prefs, host); };
         // (Air 2026-11-28) grouped settings: one group open at a time, the last one used opens again
-        final LinearLayout gScreen = grp(c), gVoice = grp(c), gCam = grp(c), gGraph = grp(c), gMusic = grp(c), gLauncher = grp(c), gAbout = grp(c), gDev = grp(c);
+        final LinearLayout gScreen = grp(c), gVoice = grp(c), gCam = grp(c), gGraph = grp(c), gMusic = grp(c), gLauncher = grp(c), gAbout = grp(c), gDev = grp(c), gCare = grp(c);
 
         section(c, gScreen, th, "Theme");
         LinearLayout themes = row(c);
@@ -367,6 +367,26 @@ public final class SettingsDialog {
             gGraph.addView(rw);
         }
 
+        // (Air 2026-12-05) Car care: maintenance reminders, then prices for the charging log and trip cost
+        section(c, gCare, th, "Maintenance (tap Done ✓ after it is done)");
+        CarCare.build(c, th, gCare, redo);
+        section(c, gCare, th, "Prices for the charging log and trip cost");
+        String[][] prices = {{"priceHome", "Home charging ฿/kWh"}, {"priceFast", "Fast charger ฿/kWh"}, {"petrolKmL", "Petrol car km/litre"}, {"petrolPrice", "Petrol ฿/litre"}};
+        float[] pv = {prefs.priceHome(), prefs.priceFast(), prefs.petrolKmL(), prefs.petrolPrice()};
+        LinearLayout pr1 = row(c), pr2 = row(c);
+        for (int i = 0; i < 4; i++) {
+            final String k = prices[i][0], label = prices[i][1];
+            (i < 2 ? pr1 : pr2).addView(Ui.chip(c, label + ": " + (pv[i] % 1 == 0 ? String.valueOf((int) pv[i]) : String.valueOf(pv[i])) + " ›", false, th, v -> {
+                android.widget.EditText e = new android.widget.EditText(c);
+                e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                new AlertDialog.Builder(c).setTitle(label).setView(e).setPositiveButton("Save", (d, w) -> {
+                    try { float f = Float.parseFloat(e.getText().toString().trim()); if (f > 0) prefs.setPrice(k, f); } catch (Exception ignored) { }
+                    redo.run();
+                }).setNegativeButton("Cancel", null).show();
+            }), weight(c));
+        }
+        gCare.addView(pr1); gCare.addView(pr2);
+
         section(c, gGraph, th, "Tyre pressure unit");
         LinearLayout tu = row(c);
         for (String[] u : new String[][]{{"psi", "PSI"}, {"bar", "bar"}, {"kpa", "kPa"}}) {
@@ -481,6 +501,7 @@ public final class SettingsDialog {
                 {"graph", "📈  Graphs & units", "bottom graph averages, tyre pressure unit", gGraph},
                 {"music", "🎵  Music & video", "song video while driving", gMusic},
                 {"launcher", "🏠  Launcher", "swap left and right, Home app", gLauncher},
+                {"care", "🔧  Car care" + (CarCare.anyDue(c) ? "  ●" : ""), "maintenance reminders, charging prices, petrol car to compare", gCare},
                 {"about", "ℹ️  About & updates", "version, check for updates", gAbout},
                 {"dev", "🛠  Developer", "readings finders, trip check, crash log, reports (not needed day to day)", gDev}};
         android.content.SharedPreferences ui = c.getSharedPreferences("settings_ui", Context.MODE_PRIVATE);

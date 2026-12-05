@@ -53,7 +53,12 @@ final class HistoryOverlay extends FrameLayout {
         x.setOnClickListener(v -> onClose.run());
         head.addView(x, new LinearLayout.LayoutParams(Ui.dp(c, 42), Ui.dp(c, 42)));
         col.addView(head);
-        col.addView(row(new String[]{"Date", "Distance", "Avg speed", "Energy", "kWh/100", "Time"}, th.muted, false, 11, 0, Double.NaN));
+        // (Air 2026-12-05) three tabs: Driving (the days) · Charging · Monthly report
+        tabs = new LinearLayout(c);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2); tl.topMargin = Ui.dp(c, 6); tl.bottomMargin = Ui.dp(c, 4);
+        col.addView(tabs, tl);
+        colHead = row(new String[]{"Date", "Distance", "Avg speed", "Energy", "kWh/100", "Time"}, th.muted, false, 11, 0, Double.NaN);
+        col.addView(colHead);
 
         list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -72,10 +77,29 @@ final class HistoryOverlay extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() { removeCallbacks(tick); super.onDetachedFromWindow(); }
 
+    private LinearLayout tabs, colHead;
+    private int tab;   // 0 driving, 1 charging, 2 monthly report
+    private String repMonth = new java.text.SimpleDateFormat("yyyy-MM", Locale.US).format(new java.util.Date());
+
+    private void drawTabs() {
+        tabs.removeAllViews();
+        String[] names = {"Driving", "⚡ Charging", "📊 Monthly report"};
+        for (int i = 0; i < 3; i++) {
+            final int k = i;
+            android.widget.Button b = Ui.chip(getContext(), names[i], tab == i, th, v -> { tab = k; refresh(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(getContext(), 40)); lp.rightMargin = Ui.dp(getContext(), 6);
+            tabs.addView(b, lp);
+        }
+    }
+
     /** Rebuilds the list (today is live: every 10 s while open). */
     private void refresh() {
         removeCallbacks(tick);
         list.removeAllViews();
+        drawTabs();
+        colHead.setVisibility(tab == 0 ? VISIBLE : GONE);
+        if (tab == 1) { HistoryExtras.charging(getContext(), th, list); postDelayed(tick, 30_000); return; }
+        if (tab == 2) { HistoryExtras.monthly(getContext(), th, list, repMonth, m -> { repMonth = m; refresh(); }, this); return; }
         TreeMap<String, double[]> h = TripEnergy.get(getContext()).history();
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
         String thisMonth = today.substring(0, 7), thisYear = today.substring(0, 4);

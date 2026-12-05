@@ -50,6 +50,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         @Override public void onReceive(android.content.Context c, android.content.Intent i) { if (engineHost != null) engineHost.ghostWindowClosed(); }
     };
     private boolean sportOn;        // Auto Sport currently active
+    private long scoredTrip; private double scoredKm;   // the trip the last score was shown for
     private int[] winOrder = {2, 1, 0};
     /** Screen box covering the first two windows (left + middle), for the Ghost Race window. */
     private int[] box(View v) {
@@ -83,6 +84,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         Ambient.onChange = ambientChanged;   // the theme can follow the ambient colour
         checkUpdates.run();
         prefs = new Prefs(this);
+        try { ChargeLog.get(this); } catch (Throwable ignored) { }   // charging log records all the time (2026-12-05)
         SpeedAlert.get(this);   // my speed limit warning, also while other apps are open
         TripEnergy.get(this);   // counts this trip's energy even while other apps are open
         AiChat.sync(this);      // "Hey Natee chat" wake word, when switched on in Settings
@@ -370,7 +372,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         tb.setOnClickListener(v -> themeMenu(v, th));
         box.addView(tb, new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f));
         // (Air 2026-11-26) a newer version on GitHub: the ⚙ button shows ⬆ (Settings → About installs it)
-        android.widget.Button settings = Ui.chip(this, updateAvailable > 0 ? "⚙⬆" : "⚙", updateAvailable > 0, th, v -> openSettings());
+        android.widget.Button settings = Ui.chip(this, (updateAvailable > 0 ? "⚙⬆" : "⚙") + (CarCare.anyDue(this) ? "🔧" : ""), updateAvailable > 0, th, v -> openSettings());   // 🔧: car care due
         settings.setContentDescription("Settings");
         box.addView(settings, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 40)));
         return box;
@@ -446,6 +448,17 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         if (nowP && lastGear > 1) {
             android.location.Location loc = Places.last(this);
             if (loc != null) prefs.setParked(loc.getLatitude(), loc.getLongitude(), System.currentTimeMillis());
+            // (Air 2026-12-05) trip score when parking after 2 km or more (once per trip stretch), and car care reminders
+            try {
+                TripScore.Result r = TripScore.compute(this);
+                TripEnergy te = TripEnergy.get(this);
+                if (r != null && (te.startedAt != scoredTrip || te.km - scoredKm >= 2)) {
+                    scoredTrip = te.startedAt; scoredKm = te.km;
+                    TripScore.save(this, r);
+                    if (bodies[0] != null) TripScore.show(this, theme, bodies[0], r);
+                }
+                CarCare.parkCheck(this);
+            } catch (Throwable ignored) { }
         }
         if (s.gear >= 0) lastGear = s.gear;
         if (prefs.screenByState()) {   // gear or door changed: new screen colour

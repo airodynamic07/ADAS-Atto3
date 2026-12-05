@@ -80,6 +80,12 @@ public final class Prefs {
     /** bottom graph width in km (Air 2026-11-26: "set the graph to whatever km I want"), default 20 */
     /** (Air 2026-12-01) My range: how many km back it looks, and how many km ahead are expected to be driven like the
      *  latest 5 km (defaults 20 and 5) */
+    /** (Air 2026-12-05) prices for the charging log and the trip cost, ฿ per kWh, and the petrol car to compare with */
+    public float priceHome() { return p.getFloat("priceHome", 2.5f); }
+    public float priceFast() { return p.getFloat("priceFast", 8f); }
+    public float petrolKmL() { return p.getFloat("petrolKmL", 15f); }
+    public float petrolPrice() { return p.getFloat("petrolPrice", 36f); }
+    public void setPrice(String key, float v) { p.edit().putFloat(key, v).apply(); }
     public int myPastKm() { return p.getInt("myPastKm2", 20); }   // default 20 km (Air 2026-12-01)
     public void setMyPastKm(int v) { p.edit().putInt("myPastKm2", v).apply(); }
     public int myAheadKm() { return p.getInt("myAheadKm", 5); }

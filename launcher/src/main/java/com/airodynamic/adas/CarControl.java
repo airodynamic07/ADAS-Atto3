@@ -66,6 +66,7 @@ final class CarControl {
         f.put(fn("swap_sides", "Swap the launcher's left and right windows (สลับซ้ายขวา), the same as Settings → Swap left and right.", null));
         f.put(fn("engine_gauge", "Engine Sound's gauge style (เกจ): classic, race, retro, digital, supercar or minimal.", props("style", "string", "classic, race, retro, digital, supercar or minimal")));
         f.put(fn("set_speed_limit", "The driver's own speed limit warning (beeps above it; a warning only).", props("kmh", "integer", "30 to 180 km/h")));
+        f.put(fn("car_care", "Maintenance reminders (tyre rotation, cabin filter, A/C cleaning, 12 V battery, wipers, service): what is due and when. Also the charging cost this month.", null));
         f.put(fn("set_auto_sport", "Auto Sport (ออโต้สปอร์ต): the screen turns black-red above this speed. Set kmh (60-200, 0 = off), or change by a step (e.g. +10 / -10) for 'higher' / 'lower'. ALWAYS call this when the driver asks to change Auto Sport speed.",
                 new JSONObject().put("type", "object").put("properties", new JSONObject()
                         .put("kmh", new JSONObject().put("type", "integer").put("description", "the new speed, 60 to 200, or 0 = Auto Sport off"))
@@ -230,6 +231,12 @@ final class CarControl {
                     if (v < 30 || v > 180) return res(false, "the limit can be 30 to 180 km/h");
                     new Prefs(c).setSpeedLimit(v);
                     return res(true, "speed limit warning at " + v + " km/h");
+                }
+                case "car_care": {
+                    Prefs pc = new Prefs(c);
+                    String month = new java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(new java.util.Date());
+                    double cost = ChargeLog.get(c).monthCost(month, pc);
+                    return res(true, CarCare.summary(c) + (cost >= 0 ? String.format(java.util.Locale.US, " Charging this month: %.0f baht.", cost) : ""));
                 }
                 case "set_auto_sport": {
                     Prefs pr = new Prefs(c);
