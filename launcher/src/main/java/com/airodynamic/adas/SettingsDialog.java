@@ -370,6 +370,22 @@ public final class SettingsDialog {
         // (Air 2026-12-05) Car care: maintenance reminders, then prices for the charging log and trip cost
         section(c, gCare, th, "Maintenance (tap Done ✓ after it is done)");
         CarCare.build(c, th, gCare, redo);
+        // (Air 2026-12-05) battery low warning: a pop-up in the middle of the screen at the chosen levels
+        section(c, gCare, th, "Battery low warning (pop-up in the middle of the screen, once per level until charged)");
+        java.util.Set<Integer> lv = prefs.battLevels();
+        LinearLayout bw = row(c);
+        bw.addView(Ui.chip(c, "Off", lv.isEmpty(), th, v -> { prefs.setBattLevels(new java.util.TreeSet<>()); redo.run(); }), weight(c));
+        for (int l : new int[]{40, 30, 20, 15, 10}) bw.addView(Ui.chip(c, l + " %", lv.contains(l), th, v -> {
+            java.util.Set<Integer> n = new java.util.TreeSet<>(prefs.battLevels());
+            if (!n.remove(l)) n.add(l);
+            prefs.setBattLevels(n); redo.run();
+        }), weight(c));
+        gCare.addView(bw);
+        LinearLayout bw2 = row(c);
+        bw2.addView(Ui.chip(c, "Beep", prefs.battBeep(), th, v -> { prefs.setBattBeep(!prefs.battBeep()); redo.run(); }), weight(c));
+        bw2.addView(Ui.chip(c, "Voice says it", prefs.battVoice(), th, v -> { prefs.setBattVoice(!prefs.battVoice()); redo.run(); }), weight(c));
+        gCare.addView(bw2);
+
         section(c, gCare, th, "Prices for the charging log and trip cost");
         String[][] prices = {{"priceHome", "Home charging ฿/kWh"}, {"priceFast", "Fast charger ฿/kWh"}, {"petrolKmL", "Petrol car km/litre"}, {"petrolPrice", "Petrol ฿/litre"}};
         float[] pv = {prefs.priceHome(), prefs.priceFast(), prefs.petrolKmL(), prefs.petrolPrice()};

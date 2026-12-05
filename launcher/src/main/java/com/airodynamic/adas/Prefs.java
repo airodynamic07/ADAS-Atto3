@@ -81,6 +81,17 @@ public final class Prefs {
     /** (Air 2026-12-01) My range: how many km back it looks, and how many km ahead are expected to be driven like the
      *  latest 5 km (defaults 20 and 5) */
     /** (Air 2026-12-05) prices for the charging log and the trip cost, ฿ per kWh, and the petrol car to compare with */
+    /** (Air 2026-12-05) battery low warning: levels (%), beep, voice */
+    public java.util.Set<Integer> battLevels() {
+        java.util.Set<Integer> out = new java.util.TreeSet<>(java.util.Collections.reverseOrder());
+        for (String x : p.getString("battLevels", "20,10").split(",")) try { if (!x.isEmpty()) out.add(Integer.parseInt(x)); } catch (Exception ignored) { }
+        return out;
+    }
+    public void setBattLevels(java.util.Set<Integer> l) { StringBuilder b = new StringBuilder(); for (int v : l) b.append(b.length() > 0 ? "," : "").append(v); p.edit().putString("battLevels", b.toString()).apply(); }
+    public boolean battBeep() { return p.getBoolean("battBeep", true); }
+    public void setBattBeep(boolean b) { p.edit().putBoolean("battBeep", b).apply(); }
+    public boolean battVoice() { return p.getBoolean("battVoice", false); }
+    public void setBattVoice(boolean b) { p.edit().putBoolean("battVoice", b).apply(); }
     public float priceHome() { return p.getFloat("priceHome", 2.5f); }
     public float priceFast() { return p.getFloat("priceFast", 8f); }
     public float petrolKmL() { return p.getFloat("petrolKmL", 15f); }

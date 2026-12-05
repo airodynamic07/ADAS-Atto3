@@ -51,6 +51,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
     };
     private boolean sportOn;        // Auto Sport currently active
     private long scoredTrip; private double scoredKm;   // the trip the last score was shown for
+    private long lastCarAt, careCheckAt; private int lastPowerLv = -1;
     private int[] winOrder = {2, 1, 0};
     /** Screen box covering the first two windows (left + middle), for the Ghost Race window. */
     private int[] box(View v) {
@@ -174,6 +175,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
                 try { engineHost().soundLevel(p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3])); } catch (Throwable ignored) { }
             }
             else if (v.startsWith("ghost:")) engineHost().shareToGhost("&ghost_cmd=" + android.net.Uri.encode(v.substring(6)));
+            else if (v.equals("settings")) openSettings();   // (2026-12-05) the Car care pop-up's "Open Car care"
         }, 600);
     }
 
@@ -443,6 +445,16 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
     private int lastGear = -1;
 
     @Override public void onCar(CarData.State s) {
+        // (Air 2026-12-05) battery low warning, and the Car care pop-up when the car is started (in P)
+        try {
+            Popups.battery(this, s);
+            boolean started = s.at > 0 && (lastCarAt == 0 || s.at - lastCarAt > 10 * 60_000L || (lastPowerLv >= 0 && lastPowerLv < 2 && s.powerLevel >= 2));
+            if (s.at > 0) lastCarAt = s.at;
+            if (s.powerLevel >= 0) lastPowerLv = s.powerLevel;
+            if (started) careCheckAt = System.currentTimeMillis() + 4000;   // a moment after start, once the readings settle
+            if (careCheckAt > 0 && System.currentTimeMillis() >= careCheckAt) { careCheckAt = 0; if (s.parked()) Popups.careOnStart(this); }
+            if (!Double.isNaN(s.speedKmh) && s.speedKmh > 5) Popups.hideCare(this);   // never while driving
+        } catch (Throwable ignored) { }
         // Where I parked: remember the spot whenever the car goes into P
         boolean nowP = s.gear == 0 || s.gear == 1;
         if (nowP && lastGear > 1) {
