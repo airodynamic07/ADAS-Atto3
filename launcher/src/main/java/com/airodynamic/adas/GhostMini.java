@@ -1,0 +1,179 @@
+package com.airodynamic.adas;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.PixelFormat;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Ghost Race "super-small" (Air 2026-12-05): while Ghost Race is hidden behind another app (Netflix, YouTube, Google Maps
+ * full screen) a small bar stays on top of everything: REC + time, the ETA bar, and the next turn from 500 m before it.
+ * ⤢ brings Ghost Race back. It can be dragged and remembers where. Runs in Ghost Race's own process.
+ *
+ * Also records the GPS meanwhile (the car's browser gets none while hidden), handed back to Ghost Race in order when it
+ * shows again, so the trip has no straight-line jump.
+ */
+final class GhostMini {
+    private final android.app.Activity act;
+    private final WindowManager wm;
+    private final SharedPreferences store;
+    private LinearLayout root, turnCard;
+    private TextView rec, eta, turnArrow, turnDist, turnMsg;
+    private WindowManager.LayoutParams lp;
+    private final List<double[]> fixes = new ArrayList<>();
+    private LocationManager lm;
+    private final LocationListener gps = new LocationListener() {
+        @Override public void onLocationChanged(Location l) {
+            synchronized (fixes) {
+                if (fixes.size() > 20000) fixes.remove(0);
+                fixes.add(new double[]{l.getTime(), l.getLatitude(), l.getLongitude(), l.hasSpeed() ? l.getSpeed() : -1, l.hasBearing() ? l.getBearing() : -1, l.hasAccuracy() ? l.getAccuracy() : 20});
+            }
+        }
+        @Override public void onStatusChanged(String p, int s, Bundle b) { }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+    };
+
+    GhostMini(android.app.Activity a) {
+        act = a;
+        wm = (WindowManager) a.getSystemService(Context.WINDOW_SERVICE);
+        store = a.getSharedPreferences("ghost_mini", Context.MODE_PRIVATE);
+    }
+
+    boolean shown() { return root != null; }
+
+    /** Ghost Race went behind another app: start the GPS log and show the bar */
+    @SuppressLint("MissingPermission")
+    void show() {
+        synchronized (fixes) { fixes.clear(); }
+        try {
+            lm = (LocationManager) act.getSystemService(Context.LOCATION_SERVICE);
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gps, android.os.Looper.getMainLooper());
+        } catch (Throwable ignored) { lm = null; }
+        if (root != null || !AiChat.overlayAllowed(act)) return;
+        Context c = act;
+        root = new LinearLayout(c);
+        root.setOrientation(LinearLayout.VERTICAL);
+        turnCard = new LinearLayout(c);
+        turnCard.setGravity(Gravity.CENTER_VERTICAL);
+        turnCard.setBackground(Ui.round(0xF5071226, 0xFF2EE59D, 18, c));
+        int p = Ui.dp(c, 10);
+        turnCard.setPadding(p + 4, p / 2, p + 6, p / 2);
+        turnArrow = Ui.text(c, "↱", 34, 0xFF2EE59D, true);
+        turnCard.addView(turnArrow);
+        LinearLayout tt = new LinearLayout(c); tt.setOrientation(LinearLayout.VERTICAL); tt.setPadding(Ui.dp(c, 10), 0, 0, 0);
+        turnDist = Ui.text(c, "", 24, 0xFFFFFFFF, true); tt.addView(turnDist);
+        turnMsg = Ui.text(c, "", 12, 0xFF8FA0BD, false); turnMsg.setMaxWidth(Ui.dp(c, 260)); turnMsg.setSingleLine(true); tt.addView(turnMsg);
+        turnCard.addView(tt);
+        turnCard.setVisibility(View.GONE);
+        LinearLayout.LayoutParams tcl = new LinearLayout.LayoutParams(-2, -2); tcl.bottomMargin = Ui.dp(c, 6);
+        root.addView(turnCard, tcl);
+        LinearLayout pill = new LinearLayout(c);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(Ui.round(0xF0071226, 0xFF4DA3FF, 24, c));
+        pill.setPadding(Ui.dp(c, 12), Ui.dp(c, 5), Ui.dp(c, 6), Ui.dp(c, 5));
+        rec = Ui.text(c, "Ghost Race", 15, 0xFFEAF1FF, true);
+        pill.addView(rec);
+        eta = Ui.text(c, "", 15, 0xFFEAF1FF, true);
+        eta.setPadding(Ui.dp(c, 12), 0, Ui.dp(c, 8), 0);
+        pill.addView(eta);
+        TextView big = Ui.text(c, "⤢", 18, 0xFFEAF1FF, true);
+        big.setGravity(Gravity.CENTER);
+        big.setBackground(Ui.round(0xFF0A1A33, 0xFF4DA3FF, 18, c));
+        big.setOnClickListener(v -> act.startActivity(new android.content.Intent(act, GhostActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
+        pill.addView(big, new LinearLayout.LayoutParams(Ui.dp(c, 38), Ui.dp(c, 38)));
+        root.addView(pill, new LinearLayout.LayoutParams(-2, -2));
+        // drag anywhere on the bar; remembered
+        final float[] down = new float[4];
+        pill.setOnTouchListener((v, e) -> {
+            if (lp == null) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: down[0] = e.getRawX(); down[1] = e.getRawY(); down[2] = lp.x; down[3] = lp.y; return true;
+                case MotionEvent.ACTION_MOVE:
+                    lp.x = (int) (down[2] + e.getRawX() - down[0]); lp.y = (int) (down[3] + e.getRawY() - down[1]);
+                    try { wm.updateViewLayout(root, lp); } catch (Throwable ignored) { }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    store.edit().putInt("x", lp.x).putInt("y", lp.y).apply();
+                    if (Math.abs(e.getRawX() - down[0]) < 12 && Math.abs(e.getRawY() - down[1]) < 12) big.performClick();   // a tap = bring Ghost Race back
+                    return true;
+            }
+            return false;
+        });
+        @SuppressWarnings("deprecation") int type = WindowManager.LayoutParams.TYPE_PHONE;
+        lp = new WindowManager.LayoutParams(-2, -2, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        android.util.DisplayMetrics dm = act.getResources().getDisplayMetrics();
+        lp.x = store.getInt("x", Ui.dp(c, 24));
+        lp.y = store.getInt("y", dm.heightPixels - Ui.dp(c, 170));
+        try { wm.addView(root, lp); } catch (Throwable e) { root = null; }
+    }
+
+    /** Ghost Race is back: remove the bar, stop the GPS log; returns the fixes logged meanwhile */
+    List<double[]> hide() {
+        try { if (lm != null) lm.removeUpdates(gps); } catch (Throwable ignored) { }
+        lm = null;
+        if (root != null) { try { wm.removeView(root); } catch (Throwable ignored) { } root = null; }
+        synchronized (fixes) { List<double[]> out = new ArrayList<>(fixes); fixes.clear(); return out; }
+    }
+
+    /** "mini?{json}" from the page: {rec 0/1/2, t s, eta s, km m, turn {d, m, s}} */
+    void update(String json) {
+        if (root == null) return;
+        try {
+            JSONObject o = new JSONObject(json);
+            int r = o.optInt("rec"); long t = o.optLong("t");
+            rec.setText(r == 0 ? "Ghost Race" : (r == 1 ? "● REC " : "⏸ ") + String.format(Locale.US, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60));
+            rec.setTextColor(r == 1 ? 0xFFFF5A5A : 0xFFEAF1FF);
+            double e = o.optDouble("eta", -1), km = o.optDouble("km", -1);
+            if (e >= 0) {
+                java.util.Calendar cal = java.util.Calendar.getInstance(); cal.add(java.util.Calendar.SECOND, (int) e);
+                String arrive = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(cal.getTime());
+                long min = Math.round(e / 60);
+                eta.setText("🏁 " + (min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min") + " · " + arrive
+                        + (km >= 0 ? " · " + (km >= 1000 ? String.format(Locale.US, "%.1f km", km / 1000) : Math.round(km) + " m") : ""));
+                eta.setVisibility(View.VISIBLE);
+            } else eta.setVisibility(View.GONE);
+            JSONObject tr = o.optJSONObject("turn");
+            if (tr != null && tr.optDouble("d", 9999) <= 500) {
+                double d = tr.optDouble("d");
+                turnDist.setText(d >= 100 ? Math.round(d / 10) * 10 + " m" : Math.round(d) + " m");
+                turnMsg.setText(tr.optString("m"));
+                turnArrow.setText(arrow(tr.optString("s")));
+                turnCard.setVisibility(View.VISIBLE);
+            } else turnCard.setVisibility(View.GONE);
+        } catch (Throwable ignored) { }
+    }
+
+    private static String arrow(String s) {
+        switch (s) {
+            case "left": case "sharp-left": return "↰";
+            case "right": case "sharp-right": return "↱";
+            case "slight-left": case "fork-left": return "↖";
+            case "slight-right": case "fork-right": return "↗";
+            case "uturn": return "↶";
+            case "roundabout": return "↻";
+            case "arrive": return "🏁";
+            default: return "↑";
+        }
+    }
+}

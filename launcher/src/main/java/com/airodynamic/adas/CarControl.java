@@ -82,9 +82,9 @@ final class CarControl {
                         .put("required", new JSONArray().put("left").put("right"))));
         f.put(fn("engine_sound", "Start or stop the Engine Sound (the petrol engine sound in the middle window).",
                 props("on", "boolean", "true = start, false = stop")));
-        f.put(fn("ghost_race", "Open or control Ghost Race (the launcher's map / navigation / race app; 'open Ghost Race' = full_screen): full_screen (open it big / enlarge), small_left (minimize, left window), small_right (small, on top of Engine Sound), navigation_mode, map_mode, "
+        f.put(fn("ghost_race", "Open or control Ghost Race (the launcher's map / navigation / race app; 'open Ghost Race' = full_screen): full_screen (open it big / enlarge), small_left (minimize, left window), small_right (small, on top of Engine Sound), super_small (hide to a small bar over every app), navigation_mode, map_mode, "
                 + "avoid_tolls (เลี่ยงทางด่วน), allow_tolls (ใช้ทางด่วนได้), fastest (เร็วที่สุด), shortest (สั้นที่สุด).",
-                props("action", "string", "full_screen (enlarge), small_left (minimize to the left window), small_right (small, on top of Engine Sound), favorites (open the favourites list), navigation_mode, map_mode, avoid_tolls, allow_tolls, fastest or shortest")));
+                props("action", "string", "full_screen (enlarge), small_left (minimize to the left window), small_right (small, on top of Engine Sound), super_small (small bar over every app), favorites (open the favourites list), navigation_mode, map_mode, avoid_tolls, allow_tolls, fastest or shortest")));
         f.put(fn("youtube_music_list", "Open the driver's own list in YouTube Music: liked (liked songs / favourites / เพลงที่ชอบ) or library (คลังเพลง).",
                 props("which", "string", "liked or library")));
         f.put(fn("set_cabin_light", "Cabin / reading light: this car has no command for it, so say it can't be done from here.", props("on", "boolean", "true = on, false = off")));
@@ -255,7 +255,7 @@ final class CarControl {
                 case "engine_sound": return voice(a.optBoolean("on", true) ? "engine_on" : "engine_off", a.optBoolean("on", true) ? "Engine Sound is starting (the first start loads the sounds, a few seconds)" : "Engine Sound stopping");
                 case "ghost_race": {
                     String act = a.optString("action", "").toLowerCase(Locale.US);
-                    String cmd = act.startsWith("fav") || act.contains("โปรด") ? "favorites" : act.contains("left") || act.startsWith("mini") ? "left" : act.contains("right") ? "right"
+                    String cmd = act.startsWith("fav") || act.contains("โปรด") ? "favorites" : act.contains("super") || act.contains("hide") || act.contains("bar") || act.contains("ซ่อน") ? "mini" : act.contains("left") || act.startsWith("mini") ? "left" : act.contains("right") ? "right"
                             : act.startsWith("full") || act.startsWith("enlarge") || act.startsWith("big") ? "full" : act.startsWith("nav") ? "nav" : act.startsWith("map") ? "map"
                             : act.startsWith("avoid") ? "avoid_tolls" : act.startsWith("allow") ? "allow_tolls" : act.startsWith("fast") ? "fastest" : act.startsWith("short") ? "shortest" : "";
                     if (cmd.isEmpty()) return res(false, "unknown Ghost Race action " + act);

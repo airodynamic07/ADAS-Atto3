@@ -81,7 +81,7 @@ public class GhostActivity extends Activity {
     private int mode;
     private int[] areas;
     private String theme = "blue";
-    private android.widget.Button bSmall, bStop, bEnlarge, bMove, bAgain;
+    private android.widget.Button bSmall, bStop, bEnlarge, bMove, bAgain, bMini;
     private TextView rec;
 
     private boolean pageButtons;
@@ -107,6 +107,7 @@ public class GhostActivity extends Activity {
         bStop.setVisibility(big && !pageButtons ? android.view.View.VISIBLE : android.view.View.GONE);
         bAgain.setVisibility(android.view.View.GONE);
         bEnlarge.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (bMini != null) bMini.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         bMove.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         rec.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         tellSlot(mode);
@@ -190,6 +191,7 @@ public class GhostActivity extends Activity {
         String sh = in.getStringExtra(SHARE);
         // voice (Air 2026-11-26): Ghost Race small on the left (1), small on the right over Engine Sound (2), or big (0)
         if ("&ghost_cmd=left".equals(sh) || "&ghost_cmd=right".equals(sh)) { mode = sh.endsWith("left") ? 1 : 2; place(); return; }
+        if ("&ghost_cmd=mini".equals(sh)) { moveTaskToBack(true); return; }   // "minimize Ghost Race" (2026-12-05)
         if (sh != null && !sh.isEmpty()) { shareHash = sh; mode = 0; }   // big, so the destination search can be seen
         if (a != null && a.length >= 12) areas = a;
         if ((a != null && a.length >= 12) || shareHash != null) place();
@@ -198,6 +200,30 @@ public class GhostActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         if (gecko != null) gecko.keepActive();   // keep recording while hidden behind another app
+        // (Air 2026-12-05) super-small: the bar over other apps, and the GPS logged meanwhile
+        if (!isFinishing() && gecko != null) {
+            if (mini == null) mini = new GhostMini(this);
+            mini.show();
+            gecko.load("javascript:window.__nateeHide&&window.__nateeHide(true);window.__nateeMini=true;void 0");
+        }
+    }
+
+    private GhostMini mini;
+    @Override protected void onStart() {
+        super.onStart();
+        if (mini == null || gecko == null) return;
+        java.util.List<double[]> fx = mini.hide();
+        // the GPS logged while hidden goes to Ghost Race in order (a few hundred per message), then its own GPS again
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (double[] f : fx) {
+            if (b.length() == 0) b.append("javascript:window.__nateeGeoBatch&&window.__nateeGeoBatch([");
+            else b.append(',');
+            b.append('[').append((long) f[0]).append(',').append(String.format(java.util.Locale.US, "%.6f,%.6f,%.2f,%.0f,%.0f", f[1], f[2], f[3], f[4], f[5])).append(']');
+            if (++n % 300 == 0) { b.append("]);void 0"); gecko.load(b.toString()); b.setLength(0); }
+        }
+        if (b.length() > 0) { b.append("]);void 0"); gecko.load(b.toString()); }
+        gecko.load("javascript:window.__nateeHide&&window.__nateeHide(false);window.__nateeMini=false;void 0");
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -268,6 +294,7 @@ public class GhostActivity extends Activity {
             if ("stop".equals(what)) confirmStop();
             else if ("small".equals(what)) { mode = 1; place(); }
             else if ("hello".equals(what)) { pageButtons = true; place(); }
+            else if (what.startsWith("mini?")) { if (mini != null) try { mini.update(java.net.URLDecoder.decode(what.substring(5), "UTF-8")); } catch (Exception ignored) { } }
             // (Air 2026-11-29) a colour tapped in Ghost Race's settings: the launcher takes it (and Ghost Race follows)
             else if (what.startsWith("theme:")) sendBroadcast(new Intent(LauncherActivity.ACTION_SET_THEME).setPackage(getPackageName()).putExtra("t", what.substring(6)));
             else if (what.startsWith("nettest")) {   // hold Ghost Race's own ⇲ (2026-11-18); ?gl= what draws the map
@@ -286,6 +313,10 @@ public class GhostActivity extends Activity {
         FrameLayout.LayoutParams el = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 40), Gravity.TOP | Gravity.END);
         el.topMargin = el.rightMargin = Ui.dp(this, 6);
         root.addView(bEnlarge, el);
+        bMini = Ui.chip(this, "▁", false, th, v -> moveTaskToBack(true));   // (2026-12-05) super-small: the bar over other apps
+        FrameLayout.LayoutParams mnl = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 40), Gravity.TOP | Gravity.END);
+        mnl.topMargin = Ui.dp(this, 6); mnl.rightMargin = Ui.dp(this, 56);
+        root.addView(bMini, mnl);
         bMove = Ui.chip(this, "→ 2", false, th, v -> { mode = mode == 1 ? 2 : 1; place(); });
         FrameLayout.LayoutParams mvl = new FrameLayout.LayoutParams(-2, Ui.dp(this, 40), Gravity.BOTTOM | Gravity.END);
         mvl.bottomMargin = mvl.rightMargin = mvl.leftMargin = Ui.dp(this, 6);
