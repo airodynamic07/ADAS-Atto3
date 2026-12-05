@@ -294,6 +294,21 @@ public class GhostActivity extends Activity {
             if ("stop".equals(what)) confirmStop();
             else if ("small".equals(what)) { mode = 1; place(); }
             else if ("hello".equals(what)) { pageButtons = true; place(); }
+            else if ("paste".equals(what)) {   // (2026-12-05) 📋 in Ghost Race's search: what was copied goes into the box
+                String t = "";
+                try {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                        CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                        if (cs != null) t = cs.toString();
+                    }
+                } catch (Throwable ignored) { }
+                if (t.isEmpty()) android.widget.Toast.makeText(this, "Nothing copied yet: in Google Maps tap Share → Copy", android.widget.Toast.LENGTH_LONG).show();
+                else if (gecko != null) {   // as base64: a link's % and # would be changed on the way in
+                    String b64 = android.util.Base64.encodeToString(t.getBytes(java.nio.charset.StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+                    gecko.load("javascript:window.__nateePaste&&window.__nateePaste(decodeURIComponent(escape(atob('" + b64 + "'))));void 0");
+                }
+            }
             else if (what.startsWith("mini?")) { if (mini != null) try { mini.update(java.net.URLDecoder.decode(what.substring(5), "UTF-8")); } catch (Exception ignored) { } }
             // (Air 2026-11-29) a colour tapped in Ghost Race's settings: the launcher takes it (and Ghost Race follows)
             else if (what.startsWith("theme:")) sendBroadcast(new Intent(LauncherActivity.ACTION_SET_THEME).setPackage(getPackageName()).putExtra("t", what.substring(6)));
