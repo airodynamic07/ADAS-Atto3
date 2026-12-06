@@ -423,6 +423,7 @@ public class GhostActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        GhostKeep.stop(this);
         tellSlot(-1);
         try { unregisterReceiver(slotRx); } catch (Exception ignored) { }
         try { unregisterReceiver(themeRx); } catch (Exception ignored) { }

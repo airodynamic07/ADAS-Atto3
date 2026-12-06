@@ -76,6 +76,7 @@ final class GhostMini {
     @SuppressLint("MissingPermission")
     void show() {
         synchronized (fixes) { fixes.clear(); }
+        GhostKeep.start(act);   // stays a foreground app: GPS every second, not a few times an hour (2026-12-06)
         try {
             lm = (LocationManager) act.getSystemService(Context.LOCATION_SERVICE);
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gps, android.os.Looper.getMainLooper());
@@ -147,6 +148,7 @@ final class GhostMini {
     List<double[]> hide() {
         try { if (lm != null) lm.removeUpdates(gps); } catch (Throwable ignored) { }
         lm = null;
+        GhostKeep.stop(act);
         h.removeCallbacks(tick);
         if (root != null) { try { wm.removeView(root); } catch (Throwable ignored) { } root = null; }
         synchronized (fixes) { List<double[]> out = new ArrayList<>(fixes); fixes.clear(); return out; }
