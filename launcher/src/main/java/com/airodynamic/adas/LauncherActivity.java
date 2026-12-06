@@ -42,10 +42,13 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
             engineHost = new EngineHost(this);
             engineHost.setGhostListener(open -> rebuild());   // Ghost Race opens wide, closes back
             engineHost.setGhostArea(this::ghostArea);
-            engineHost.setWindowAreas(() -> box(frames[2]), () -> box(frames[1]));
+            engineHost.setWindowAreas(() -> box(frames[2]), () -> box(frames[1]), () -> box(frames[0]));
         }
         return engineHost;
     }
+    private final android.content.BroadcastReceiver ghostSlotRx = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, android.content.Intent i) { if (i.getIntExtra("mode", -1) == 0) MusicCard.closeBig(); }
+    };
     private final android.content.BroadcastReceiver ghostStopped = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, android.content.Intent i) { if (engineHost != null) engineHost.ghostWindowClosed(); }
     };
@@ -93,6 +96,11 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         registerReceiver(themeRequest, new IntentFilter(ACTION_THEME_REQUEST));
         registerReceiver(setThemeRx, new IntentFilter(ACTION_SET_THEME));
         registerReceiver(ghostStopped, new IntentFilter(GhostActivity.ACTION_STOPPED));
+        // big music box (2026-12-06): it sits where big Ghost Race does; Ghost Race going big puts it back small,
+        // and a small Ghost Race map moves to the right place out of its way
+        registerReceiver(ghostSlotRx, new IntentFilter(GhostActivity.ACTION_SLOT));
+        MusicCard.bigArea = this::ghostArea;
+        MusicCard.onBig = () -> { try { sendBroadcast(new android.content.Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true)); } catch (Throwable ignored) { } };
         rebuild();
         ensureLocation();
         takeShare(getIntent());
@@ -145,6 +153,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         try { unregisterReceiver(themeRequest); } catch (Exception ignored) {}
         try { unregisterReceiver(setThemeRx); } catch (Exception ignored) {}
         try { unregisterReceiver(ghostStopped); } catch (Exception ignored) {}
+        try { unregisterReceiver(ghostSlotRx); } catch (Exception ignored) {}
         if (turnCam != null) turnCam.release();
         super.onDestroy();
     }
@@ -234,6 +243,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
     }
 
     @Override public void rebuild() {
+        MusicCard.closeBig();
         for (Panel p : panels) if (p != null) p.setActive(false);
         theme = effectiveTheme();
         if (engineHost != null) engineHost.setTheme(theme);

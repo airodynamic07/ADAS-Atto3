@@ -60,7 +60,9 @@ public class GhostActivity extends Activity {
         @Override public void onReceive(android.content.Context c, Intent i) {
             if (ACTION_MOVE.equals(i.getAction())) {
                 int to = i.getIntExtra("slot", 0);
-                if (mode != 0 && (to == 1 || to == 2) && to != mode) { mode = to; place(); }
+                // the big music box asks for the right place, out of its way (not remembered) (2026-12-06)
+                if (i.getBooleanExtra("music", false)) { if (areas != null && areas.length >= 16 && mode != 3) { mode = 3; place(); } }
+                else if (mode != 0 && (to == 1 || to == 2) && to != mode) { mode = to; place(); }
             } else tellSlot(mode);
         }
     };
@@ -81,7 +83,25 @@ public class GhostActivity extends Activity {
     private int mode;
     private int[] areas;
     private String theme = "blue";
-    private android.widget.Button bSmall, bStop, bEnlarge, bMove, bAgain, bMini;
+    private android.widget.Button bSmall, bStop, bEnlarge, bMove, bMoveR, bAgain, bMini;
+    /** small places 1, 2 (and 3 = over the trip window) in screen order left → right (2026-12-06) */
+    private int[] smallOrder() {
+        int n = areas != null && areas.length >= 16 ? 3 : 2;
+        Integer[] o = new Integer[n]; for (int k = 0; k < n; k++) o[k] = k + 1;
+        java.util.Arrays.sort(o, (a, b) -> Integer.compare(areas[a * 4], areas[b * 4]));
+        int[] r = new int[n]; for (int k = 0; k < n; k++) r[k] = o[k]; return r;
+    }
+    private int smallIdx() { int[] o = smallOrder(); for (int k = 0; k < o.length; k++) if (o[k] == mode) return k; return 0; }
+    private void step(int d) {
+        int[] o = smallOrder(); int k = Math.max(0, Math.min(o.length - 1, smallIdx() + d));
+        mode = o[k]; saveSlot(); place();
+    }
+    private void saveSlot() { if (mode >= 1) getSharedPreferences("ghost_win", MODE_PRIVATE).edit().putInt("slot", mode).apply(); }
+    /** the last small place used (remembered, 2026-12-06) */
+    private int lastSlot() {
+        int s = getSharedPreferences("ghost_win", MODE_PRIVATE).getInt("slot", 1);
+        return s == 3 && (areas == null || areas.length < 16) ? 2 : (s < 1 || s > 3 ? 1 : s);
+    }
     private TextView rec;
 
     private boolean pageButtons;
@@ -97,6 +117,7 @@ public class GhostActivity extends Activity {
 
     private void place() {
         if (areas == null || areas.length < 12) return;
+        if (mode == 3 && areas.length < 16) mode = 2;
         int o = mode * 4;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.x = areas[o]; lp.y = areas[o + 1]; lp.width = areas[o + 2]; lp.height = areas[o + 3];
@@ -108,13 +129,11 @@ public class GhostActivity extends Activity {
         bAgain.setVisibility(android.view.View.GONE);
         bEnlarge.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         if (bMini != null) bMini.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
-        bMove.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
+        int si = big ? 0 : smallIdx(), sn = smallOrder().length;
+        bMove.setVisibility(big || si == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
+        bMoveR.setVisibility(big || si >= sn - 1 ? android.view.View.GONE : android.view.View.VISIBLE);
         rec.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         tellSlot(mode);
-        bMove.setText(mode == 1 ? "→ 2" : "1 ←");
-        FrameLayout.LayoutParams ml = (FrameLayout.LayoutParams) bMove.getLayoutParams();
-        ml.gravity = Gravity.BOTTOM | (mode == 1 ? Gravity.END : Gravity.START);
-        bMove.setLayoutParams(ml);
         String sh = shareHash == null ? "" : shareHash;
         shareHash = null;
         if (gecko != null) gecko.load(baseUrl + "#natee=" + theme + (big ? "" : "&mini=1") + sh);   // # change: no reload
@@ -190,10 +209,10 @@ public class GhostActivity extends Activity {
         int[] a = in.getIntArrayExtra(AREAS);
         String sh = in.getStringExtra(SHARE);
         // voice (Air 2026-11-26): Ghost Race small on the left (1), small on the right over Engine Sound (2), or big (0)
-        if ("&ghost_cmd=left".equals(sh) || "&ghost_cmd=right".equals(sh)) { mode = sh.endsWith("left") ? 1 : 2; place(); return; }
+        if ("&ghost_cmd=left".equals(sh) || "&ghost_cmd=right".equals(sh)) { mode = sh.endsWith("left") ? 1 : 2; saveSlot(); place(); return; }
         if ("&ghost_cmd=mini".equals(sh)) { moveTaskToBack(true); return; }   // "minimize Ghost Race" (2026-12-05)
         if (sh != null && !sh.isEmpty()) { shareHash = sh; mode = 0; }   // big, so the destination search can be seen
-        if (a != null && a.length >= 12) areas = a;
+        if (a != null && a.length >= 12) areas = a;   // 16 with the right (trip) place
         if ((a != null && a.length >= 12) || shareHash != null) place();
     }
 
@@ -286,7 +305,7 @@ public class GhostActivity extends Activity {
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             android.widget.Toast.makeText(this, "Location is not allowed for NATEE yet: Ghost Race can't find GPS", android.widget.Toast.LENGTH_LONG).show();
         // big: ▭ Small, ⟳, ■ Stop  ·  small: ⤢ Enlarge, → 2 / 1 ←, ● REC (user, 2026-11-13)
-        bSmall = Ui.chip(this, "▭  Small", false, th, v -> { mode = 1; place(); });
+        bSmall = Ui.chip(this, "▭  Small", false, th, v -> { mode = lastSlot(); place(); });
         bSmall.setAlpha(0.9f);
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-2, Ui.dp(this, 40), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         sl.topMargin = Ui.dp(this, 4);
@@ -303,7 +322,7 @@ public class GhostActivity extends Activity {
         // the new Ghost Race has ■ and ⇲ next to its day/night button (2026-11-16): those reach us here
         if (gecko != null) gecko.onNatee = what -> {
             if ("stop".equals(what)) confirmStop();
-            else if ("small".equals(what)) { mode = 1; place(); }
+            else if ("small".equals(what)) { mode = lastSlot(); place(); }
             else if ("hello".equals(what)) { pageButtons = true; place(); }
             else if ("paste".equals(what)) {   // (2026-12-05) 📋 in Ghost Race's search: what was copied goes into the box
                 String t = "";
@@ -343,10 +362,15 @@ public class GhostActivity extends Activity {
         FrameLayout.LayoutParams mnl = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 40), Gravity.TOP | Gravity.END);
         mnl.topMargin = Ui.dp(this, 6); mnl.rightMargin = Ui.dp(this, 56);
         root.addView(bMini, mnl);
-        bMove = Ui.chip(this, "→ 2", false, th, v -> { mode = mode == 1 ? 2 : 1; place(); });
-        FrameLayout.LayoutParams mvl = new FrameLayout.LayoutParams(-2, Ui.dp(this, 40), Gravity.BOTTOM | Gravity.END);
-        mvl.bottomMargin = mvl.rightMargin = mvl.leftMargin = Ui.dp(this, 6);
+        // ◀ ▶ move the small map one place: left · centre · right (2026-12-06)
+        bMove = Ui.chip(this, "◀", true, th, v -> step(-1));
+        FrameLayout.LayoutParams mvl = new FrameLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.START);
+        mvl.bottomMargin = mvl.leftMargin = Ui.dp(this, 6);
         root.addView(bMove, mvl);
+        bMoveR = Ui.chip(this, "▶", true, th, v -> step(1));
+        FrameLayout.LayoutParams mvr = new FrameLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.END);
+        mvr.bottomMargin = mvr.rightMargin = Ui.dp(this, 6);
+        root.addView(bMoveR, mvr);
         rec = Ui.text(this, "● REC", 13, Color.WHITE, true);
         rec.setBackground(Ui.round(0xCCE5202E, 0, 10, this));
         rec.setPadding(Ui.dp(this, 9), Ui.dp(this, 2), Ui.dp(this, 9), Ui.dp(this, 2));

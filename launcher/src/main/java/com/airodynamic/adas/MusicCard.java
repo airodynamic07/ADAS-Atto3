@@ -131,6 +131,11 @@ public final class MusicCard {
         sbl.leftMargin = sbl.rightMargin = Ui.dp(c, 4);
         lyBox.addView(seekBox, sbl);
         lyBox.setOnClickListener(v -> showSeek());
+        // ⤢ the music box big, in the same place and size as big Ghost Race (user, 2026-12-06)
+        bigBtn = Ui.chip(c, "⤢", false, th, v -> setBig(!big));
+        android.widget.FrameLayout.LayoutParams bbl = new android.widget.FrameLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 40), Gravity.TOP | Gravity.END);
+        bbl.topMargin = Ui.dp(c, 4);
+        lyBox.addView(bigBtn, bbl);
         ly.setOnClickListener(v -> showSeek());
         root.addView(lyBox, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -188,6 +193,68 @@ public final class MusicCard {
     }
 
     public LinearLayout view() { return root; }
+
+    // ---- big music box (user, 2026-12-06): the card moves over the Info + Engine windows, like big Ghost Race
+    /** where big Ghost Race sits (set by the launcher) */
+    static EngineHost.Area bigArea;
+    /** what to do when the box goes big (the launcher moves a small Ghost Race map out of its way) */
+    static Runnable onBig;
+    private static MusicCard bigNow;
+    private boolean big;
+    private android.widget.Button bigBtn;
+    private android.view.ViewGroup homeParent;
+    private int homeIndex;
+    private android.view.ViewGroup.LayoutParams homeLp;
+    private android.view.View holder;
+    /** put a big music box back (Ghost Race went big, the screen was rebuilt) */
+    static void closeBig() { if (bigNow != null) bigNow.setBig(false); }
+    void setBig(boolean on) {
+        if (on == big) return;
+        if (on) {
+            int[] a = bigArea != null ? bigArea.get() : null;
+            if (a == null || !(c instanceof android.app.Activity) || !(root.getParent() instanceof android.view.ViewGroup)) return;
+            closeBig();
+            homeParent = (android.view.ViewGroup) root.getParent();
+            homeIndex = homeParent.indexOfChild(root);
+            homeLp = root.getLayoutParams();
+            homeParent.removeView(root);
+            holder = new android.view.View(c);   // keeps the room in the Info window
+            homeParent.addView(holder, homeIndex, homeLp);
+            android.widget.FrameLayout decor = (android.widget.FrameLayout) ((android.app.Activity) c).getWindow().getDecorView();
+            int[] d = new int[2]; decor.getLocationOnScreen(d);
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(a[2], a[3], Gravity.TOP | Gravity.START);
+            lp.leftMargin = a[0] - d[0]; lp.topMargin = a[1] - d[1];
+            decor.addView(root, lp);
+            root.setElevation(Ui.dp(c, 8));
+            big = true; bigNow = this;
+            if (onBig != null) onBig.run();
+        } else {
+            if (root.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) root.getParent()).removeView(root);
+            root.setElevation(0);
+            if (homeParent != null) {
+                int i = holder != null ? homeParent.indexOfChild(holder) : -1;
+                if (i >= 0) homeParent.removeViewAt(i); else i = Math.min(homeIndex, homeParent.getChildCount());
+                homeParent.addView(root, i, homeLp);
+            }
+            holder = null; homeParent = null;
+            big = false; if (bigNow == this) bigNow = null;
+        }
+        bigSizes();
+    }
+    private void bigSizes() {
+        bigBtn.setText(big ? "⤡" : "⤢");
+        int artDp = big ? 120 : 64;
+        android.view.ViewGroup.LayoutParams al = art.getLayoutParams();
+        al.width = al.height = Ui.dp(c, artDp); art.setLayoutParams(al);
+        title.setTextSize(big ? 24 : 14);
+        artist.setTextSize(big ? 17 : 12);
+        lyPrev.setTextSize(big ? 26 : 17);
+        lyNow.setTextSize(big ? 40 : 25);
+        lyNext.setTextSize(big ? 26 : 17);
+        if (big && lyNext2.getParent() == null) ((LinearLayout) lyNext.getParent()).addView(lyNext2);
+        if (!big && lyNext2.getParent() != null) ((android.view.ViewGroup) lyNext2.getParent()).removeView(lyNext2);
+        lyNext2.setTextSize(24);
+    }
 
     public void setActive(boolean a) {
         active = a;

@@ -385,11 +385,15 @@ public final class EngineHost {
     /** big, window 1, window 2 boxes for the Ghost Race window. */
     private int[] ghostAreas(int[] big) {
         int[] w1 = win1 != null ? win1.get() : null, w2 = win2 != null ? win2.get() : null;
+        int[] w3 = win3 != null ? win3.get() : null;
         if (w1 == null) w1 = big; if (w2 == null) w2 = big;
-        return new int[]{big[0], big[1], big[2], big[3], w1[0], w1[1], w1[2], w1[3], w2[0], w2[1], w2[2], w2[3]};
+        if (w3 == null) return new int[]{big[0], big[1], big[2], big[3], w1[0], w1[1], w1[2], w1[3], w2[0], w2[1], w2[2], w2[3]};
+        return new int[]{big[0], big[1], big[2], big[3], w1[0], w1[1], w1[2], w1[3], w2[0], w2[1], w2[2], w2[3],
+                w3[0], w3[1], w3[2], w3[3]};   // 3 = small over the trip window (2026-12-06)
     }
-    private Area win1, win2;
+    private Area win1, win2, win3;
     public void setWindowAreas(Area one, Area two) { win1 = one; win2 = two; }
+    public void setWindowAreas(Area one, Area two, Area three) { win1 = one; win2 = two; win3 = three; }
     /** A place shared to NATEE: Ghost Race opens (or comes to the front) with it in its destination search. */
     private String pendingShare;
     /** Start / stop the engine sound, the same as its Start engine button (voice, Air 2026-11-26). */
