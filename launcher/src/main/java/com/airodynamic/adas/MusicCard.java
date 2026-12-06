@@ -208,6 +208,13 @@ public final class MusicCard {
     private android.view.View holder;
     /** put a big music box back (Ghost Race went big, the screen was rebuilt) */
     static void closeBig() { if (bigNow != null) bigNow.setBig(false); }
+    boolean isBig() { return big; }
+    /** where the small box sits while it is big (the room kept in the Info window), else null */
+    int[] homeBox() {
+        if (!big || holder == null || holder.getWidth() == 0) return null;
+        int[] l = new int[2]; holder.getLocationOnScreen(l);
+        return new int[]{l[0], l[1], holder.getWidth(), holder.getHeight()};
+    }
     void setBig(boolean on) {
         if (on == big) return;
         if (on) {
@@ -240,6 +247,8 @@ public final class MusicCard {
             big = false; if (bigNow == this) bigNow = null;
         }
         bigSizes();
+        // an open song video follows the music box (2026-12-06)
+        try { c.sendBroadcast(new android.content.Intent(VideoActivity.ACTION_SIZE).setPackage(c.getPackageName()).putExtra("big", on)); } catch (Throwable ignored) { }
     }
     private void bigSizes() {
         bigBtn.setText(big ? "⤡" : "⤢");

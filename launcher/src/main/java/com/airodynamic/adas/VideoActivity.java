@@ -17,7 +17,7 @@ import android.widget.TextView;
  */
 public class VideoActivity extends Activity {
     static final String X = "x", Y = "y", W = "w", H = "h", Q = "q", THEME = "theme", BIG = "big", BIGBOX = "bigbox";
-    static final String ACTION_SIZE = "com.airodynamic.adas.VIDEO_SIZE";
+    static final String ACTION_SIZE = "com.airodynamic.adas.VIDEO_SIZE", ACTION_SIZED = "com.airodynamic.adas.VIDEO_SIZED";
     /** is the song video window open? (kept in a pref: it runs in another process) */
     static boolean isOpen(android.content.Context c) {
         return c.getSharedPreferences("video_win", MODE_MULTI_PROCESS).getLong("openAt", 0) > 0;
@@ -29,7 +29,9 @@ public class VideoActivity extends Activity {
     private void setBig(boolean b) {
         int[] r = b ? bigBox : smallBox;
         if (r == null) return;
+        boolean changed = big != b;
         big = b;
+        if (changed) try { sendBroadcast(new Intent(ACTION_SIZED).setPackage(getPackageName()).putExtra("big", b)); } catch (Throwable ignored) { }
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.x = r[0]; lp.y = r[1]; lp.width = r[2]; lp.height = r[3];
         getWindow().setAttributes(lp);
@@ -138,6 +140,31 @@ public class VideoActivity extends Activity {
         FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 40), Gravity.TOP | Gravity.END);
         fl.topMargin = Ui.dp(this, 4); fl.rightMargin = Ui.dp(this, 52);
         root.addView(fitB, fl);
+        // time bar (2026-12-06): touch the video and it shows for 4 s, drag to move in the video
+        seekRow = new android.widget.LinearLayout(this);
+        seekRow.setGravity(Gravity.CENTER_VERTICAL);
+        seekRow.setBackground(Ui.round(0xCC000000, 0, 12, this));
+        seekRow.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 2));
+        seekPos = Ui.text(this, "0:00", 13, Color.WHITE, false);
+        seekLen = Ui.text(this, "0:00", 13, Color.WHITE, false);
+        seek = new android.widget.SeekBar(this);
+        seek.setMax(1000);
+        seek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean user) { if (user && vidLen > 0) seekPos.setText(mmss(vidLen * v / 1000)); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar s) { dragging = true; }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar s) {
+                dragging = false;
+                if (web != null && vidLen > 0) web.evaluateJavascript("(function(){var v=document.querySelector('video');if(v)v.currentTime="
+                        + (vidLen * s.getProgress() / 1000.0) + ";})()", null);
+            }
+        });
+        seekRow.addView(seekPos);
+        seekRow.addView(seek, new android.widget.LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1f));
+        seekRow.addView(seekLen);
+        seekRow.setVisibility(android.view.View.GONE);
+        FrameLayout.LayoutParams srl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        srl.leftMargin = srl.rightMargin = srl.bottomMargin = Ui.dp(this, 6);
+        root.addView(seekRow, srl);
         setContentView(root);
         registerReceiver(closeRx, new android.content.IntentFilter(InfoPanel.ACTION_VIDEO_CLOSE));
         registerReceiver(sizeRx, new android.content.IntentFilter(ACTION_SIZE));
@@ -150,7 +177,44 @@ public class VideoActivity extends Activity {
         @Override public void onReceive(android.content.Context c, Intent i) { finish(); }
     };
 
+    private android.widget.LinearLayout seekRow;
+    private android.widget.SeekBar seek;
+    private TextView seekPos, seekLen;
+    private double vidLen;
+    private boolean dragging;
+    private long seekUntil;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static String mmss(double sec) { long s = (long) sec; return (s / 60) + ":" + String.format(java.util.Locale.US, "%02d", s % 60); }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (seekRow != null) {
+            seekUntil = android.os.SystemClock.uptimeMillis() + 4000;
+            if (seekRow.getVisibility() != android.view.View.VISIBLE) { seekRow.setVisibility(android.view.View.VISIBLE); ui.removeCallbacks(seekTick); ui.post(seekTick); }
+        }
+        return super.dispatchTouchEvent(e);
+    }
+    private final Runnable seekTick = new Runnable() {
+        @Override public void run() {
+            if (seekRow == null) return;
+            if (!dragging && android.os.SystemClock.uptimeMillis() > seekUntil) { seekRow.setVisibility(android.view.View.GONE); return; }
+            if (web != null && !dragging) web.evaluateJavascript("(function(){var v=document.querySelector('video');return v?v.currentTime+','+v.duration:'';})()", r -> {
+                try {
+                    String t = r == null ? "" : r.replace("\"", "");
+                    String[] p = t.split(",");
+                    if (p.length < 2) return;
+                    double pos = Double.parseDouble(p[0]), len = Double.parseDouble(p[1]);
+                    if (len > 0 && !Double.isInfinite(len) && !Double.isNaN(len)) {
+                        vidLen = len;
+                        seek.setProgress((int) (pos * 1000 / len));
+                        seekPos.setText(mmss(pos)); seekLen.setText(mmss(len));
+                    }
+                } catch (Throwable ignored) { }
+            });
+            ui.postDelayed(this, 500);
+        }
+    };
+
     @Override protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
         try { unregisterReceiver(closeRx); } catch (Exception ignored) { }
         try { unregisterReceiver(sizeRx); } catch (Exception ignored) { }
         getSharedPreferences("video_win", MODE_MULTI_PROCESS).edit().putLong("openAt", 0).apply();

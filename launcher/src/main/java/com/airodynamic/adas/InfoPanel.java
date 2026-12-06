@@ -259,6 +259,8 @@ public final class InfoPanel implements Panel {
     static final String ACTION_VIDEO_CLOSE = "com.airodynamic.adas.VIDEO_CLOSE";
     /** voice "open the song video" (2026-12-06) */
     void openVideoVoice() { openVideo(); }
+    /** the song video went big / small: the music box goes with it, so ✕ leaves the same size (2026-12-06) */
+    void musicBig(boolean b) { music.setBig(b); }
     private void openVideo() {
         String q = music.songQuery();
         if (q == null) { android.widget.Toast.makeText(c, "Play a song first", android.widget.Toast.LENGTH_SHORT).show(); return; }
@@ -269,13 +271,16 @@ public final class InfoPanel implements Panel {
         View v = music.view();
         int[] l = new int[2];
         v.getLocationOnScreen(l);
+        int[] home = music.homeBox();   // music box big: the video still knows where small is
+        int sw = v.getWidth(), sh = v.getHeight();
+        if (home != null) { l[0] = home[0]; l[1] = home[1]; sw = home[2]; sh = home[3]; }
         pausedForVideo = music.pauseMusic();
         videoOpen = true;
         String t = th == Theme.RED ? "red" : th == Theme.WHITE ? "white" : "blue";
         int[] bb = MusicCard.bigArea != null ? MusicCard.bigArea.get() : null;
-        boolean big = prefs.sp().getBoolean("videoOpenBig", false);
+        boolean big = prefs.sp().getBoolean("videoOpenBig", false) || music.isBig();
         prefs.sp().edit().putBoolean("videoOpenBig", false).apply();
-        VideoActivity.open((android.app.Activity) c, l[0], l[1], v.getWidth(), v.getHeight(), q, t, bb, big);
+        VideoActivity.open((android.app.Activity) c, l[0], l[1], sw, sh, q, t, bb, big);
     }
 
     @Override public void setActive(boolean a) {

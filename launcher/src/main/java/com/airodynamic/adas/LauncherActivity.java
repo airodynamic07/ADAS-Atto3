@@ -46,6 +46,11 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         }
         return engineHost;
     }
+    private final android.content.BroadcastReceiver videoSizedRx = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+            if (panels[2] instanceof InfoPanel) ((InfoPanel) panels[2]).musicBig(i.getBooleanExtra("big", false));
+        }
+    };
     private final android.content.BroadcastReceiver ghostSlotRx = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, android.content.Intent i) { if (i.getIntExtra("mode", -1) == 0) MusicCard.closeBig(); }
     };
@@ -99,6 +104,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         // big music box (2026-12-06): it sits where big Ghost Race does; Ghost Race going big puts it back small,
         // and a small Ghost Race map moves to the right place out of its way
         registerReceiver(ghostSlotRx, new IntentFilter(GhostActivity.ACTION_SLOT));
+        registerReceiver(videoSizedRx, new IntentFilter(VideoActivity.ACTION_SIZED));
         MusicCard.bigArea = this::ghostArea;
         MusicCard.onBig = () -> { try { sendBroadcast(new android.content.Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true)); } catch (Throwable ignored) { } };
         rebuild();
@@ -154,6 +160,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         try { unregisterReceiver(setThemeRx); } catch (Exception ignored) {}
         try { unregisterReceiver(ghostStopped); } catch (Exception ignored) {}
         try { unregisterReceiver(ghostSlotRx); } catch (Exception ignored) {}
+        try { unregisterReceiver(videoSizedRx); } catch (Exception ignored) {}
         if (turnCam != null) turnCam.release();
         super.onDestroy();
     }
