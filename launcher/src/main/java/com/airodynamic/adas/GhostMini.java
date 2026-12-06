@@ -42,9 +42,14 @@ final class GhostMini {
         @Override public void onLocationChanged(Location l) {
             if (lastLoc != null && l.getAccuracy() < 50) { float d = lastLoc.distanceTo(l); if (d < 200) movedM += d; }
             lastLoc = l;
+            lastFixAt = android.os.SystemClock.elapsedRealtime();
+            // the time on the phone's clock (as the page's own fixes), not the satellites' clock: the head unit's
+            // clock can be off, and fixes that look older than the last one are thrown away by the page
+            long epoch = System.currentTimeMillis();
+            try { epoch -= (android.os.SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) / 1000000L; } catch (Throwable ignored) { }
             synchronized (fixes) {
                 if (fixes.size() > 20000) fixes.remove(0);
-                fixes.add(new double[]{l.getTime(), l.getLatitude(), l.getLongitude(), l.hasSpeed() ? l.getSpeed() : -1, l.hasBearing() ? l.getBearing() : -1, l.hasAccuracy() ? l.getAccuracy() : 20});
+                fixes.add(new double[]{epoch, l.getLatitude(), l.getLongitude(), l.hasSpeed() ? l.getSpeed() : -1, l.hasBearing() ? l.getBearing() : -1, l.hasAccuracy() ? l.getAccuracy() : 20});
             }
         }
         @Override public void onStatusChanged(String p, int s, Bundle b) { }
@@ -72,15 +77,27 @@ final class GhostMini {
 
     boolean shown() { return root != null; }
 
-    /** Ghost Race went behind another app: start the GPS log and show the bar */
+    volatile long lastFixAt;
+    /** (2026-12-06: the drive line still cut corners) the car's GPS is logged here the whole time Ghost Race is open
+     *  and handed to the page every second, so the trip never depends on the browser's own location */
     @SuppressLint("MissingPermission")
-    void show() {
-        synchronized (fixes) { fixes.clear(); }
-        GhostKeep.start(act);   // stays a foreground app: GPS every second, not a few times an hour (2026-12-06)
+    void startGps() {
+        if (lm != null) return;
+        GhostKeep.start(act);   // stays a foreground app: GPS every second, not a few times an hour
         try {
             lm = (LocationManager) act.getSystemService(Context.LOCATION_SERVICE);
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gps, android.os.Looper.getMainLooper());
         } catch (Throwable ignored) { lm = null; }
+    }
+    void stopGps() {
+        try { if (lm != null) lm.removeUpdates(gps); } catch (Throwable ignored) { }
+        lm = null;
+        GhostKeep.stop(act);
+    }
+
+    /** Ghost Race went behind another app: show the bar */
+    void show() {
+        startGps();
         if (root != null || !AiChat.overlayAllowed(act)) return;
         Context c = act;
         root = new LinearLayout(c);
@@ -145,13 +162,10 @@ final class GhostMini {
     }
 
     /** Ghost Race is back: remove the bar, stop the GPS log; returns the fixes logged meanwhile */
-    List<double[]> hide() {
-        try { if (lm != null) lm.removeUpdates(gps); } catch (Throwable ignored) { }
-        lm = null;
-        GhostKeep.stop(act);
+    /** Ghost Race is in front again: the bar goes (the GPS log goes on) */
+    void hide() {
         h.removeCallbacks(tick);
         if (root != null) { try { wm.removeView(root); } catch (Throwable ignored) { } root = null; }
-        synchronized (fixes) { List<double[]> out = new ArrayList<>(fixes); fixes.clear(); return out; }
     }
 
     /** "mini?{json}" from the page: {rec 0/1/2, t s, eta s, km m, turn {d, m, s}} */

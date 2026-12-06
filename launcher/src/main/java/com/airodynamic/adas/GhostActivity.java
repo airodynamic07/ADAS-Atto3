@@ -225,24 +225,42 @@ public class GhostActivity extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
+        shownNow = false;
         if (gecko != null) gecko.keepActive();   // keep recording while hidden behind another app
         // (Air 2026-12-05) super-small: the bar over other apps, and the GPS logged meanwhile
         if (!isFinishing() && gecko != null) {
             if (mini == null) mini = new GhostMini(this);
             mini.show();
             gecko.load("javascript:window.__nateeHide&&window.__nateeHide(true);window.__nateeMini=true;void 0");
-            // the GPS goes to the page every 5 s while hidden too: if the page runs, the trip, the ETA and the turn move on
-            feed.removeCallbacksAndMessages(null);
-            feed.postDelayed(feedTick, 5000);
+            startFeed();
         }
+    }
+    private boolean shownNow = true, nativeOn;
+    /** the car's GPS to the page: every second in front, every 5 s while hidden (the page hardly runs then) */
+    private void startFeed() {
+        if (gecko == null) return;
+        if (mini == null) mini = new GhostMini(this);
+        mini.startGps();
+        feed.removeCallbacksAndMessages(null);
+        feed.post(feedTick);
     }
 
     private GhostMini mini;
     private final android.os.Handler feed = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable feedTick = new Runnable() { @Override public void run() {
-        if (mini == null || !mini.shown() || gecko == null) return;
-        sendFixes(mini.drain());
-        feed.postDelayed(this, 5000);
+        if (mini == null || gecko == null) return;
+        java.util.List<double[]> fx = mini.drain();
+        boolean fresh = android.os.SystemClock.elapsedRealtime() - mini.lastFixAt < 8000 && mini.lastFixAt > 0;
+        if (!fx.isEmpty()) {
+            // the car's GPS is coming: the browser's own fixes are set aside so the two never fight over the order
+            nativeOn = true;   // said every time: the page may have (re)loaded since
+            gecko.load("javascript:window.__nateeHide&&window.__nateeHide(true);void 0");
+            sendFixes(fx);
+        } else if (nativeOn && !fresh && shownNow) {
+            // no car GPS for 8 s: the browser's own location takes over until it comes back
+            nativeOn = false; gecko.load("javascript:window.__nateeHide&&window.__nateeHide(false);void 0");
+        }
+        feed.postDelayed(this, shownNow ? 1000 : 5000);
     } };
     private void sendFixes(java.util.List<double[]> fx) {
         StringBuilder b = new StringBuilder();
@@ -257,10 +275,14 @@ public class GhostActivity extends Activity {
     }
     @Override protected void onStart() {
         super.onStart();
-        if (mini == null || gecko == null) return;
-        feed.removeCallbacksAndMessages(null);
-        sendFixes(mini.hide());
-        gecko.load("javascript:window.__nateeHide&&window.__nateeHide(false);window.__nateeMini=false;void 0");
+        shownNow = true;
+        if (gecko == null) return;
+        if (mini != null) {
+            mini.hide();
+            sendFixes(mini.drain());
+            gecko.load("javascript:window.__nateeHide&&window.__nateeHide(" + nativeOn + ");window.__nateeMini=false;void 0");
+        }
+        startFeed();
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -423,6 +445,8 @@ public class GhostActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        feed.removeCallbacksAndMessages(null);
+        if (mini != null) { mini.hide(); mini.stopGps(); }
         GhostKeep.stop(this);
         tellSlot(-1);
         try { unregisterReceiver(slotRx); } catch (Exception ignored) { }
