@@ -37,6 +37,17 @@ public class VideoActivity extends Activity {
         lp.x = r[0]; lp.y = r[1]; lp.width = r[2]; lp.height = r[3];
         getWindow().setAttributes(lp);
         if (sizeB != null) { sizeB.setText(b ? "⤡" : "⤢"); }
+        // (2026-12-06) after a size change YouTube's player only played half a second at a time: reload the video in
+        // place, at the same second, so it starts fresh at the new size
+        if (changed && !seekOff && web != null) web.evaluateJavascript("(function(){var v=document.querySelector('video');"
+                + "var m=location.href.match(/[?&]v=([^&#]+)/);return m?m[1]+','+(v?Math.floor(v.currentTime):0):'';})()", r -> {
+            try {
+                String t = r == null ? "" : r.replace("\"", "");
+                String[] p = t.split(",");
+                if (p.length < 2 || p[0].isEmpty() || web == null) return;
+                web.loadUrl("https://m.youtube.com/watch?v=" + android.net.Uri.encode(p[0]) + "&t=" + Integer.parseInt(p[1].trim()) + "s");
+            } catch (Throwable ignored) { }
+        });
     }
     private android.webkit.WebView web;
     private TextView status;
