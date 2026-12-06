@@ -937,6 +937,8 @@ final class CarControl {
 
     /** (Air 2026-12-04) is any app playing music right now (a media session in "playing")? */
     boolean musicPlaying() {
+        // the song video window has no media session: count it too, so her voice turns it down (2026-12-06)
+        try { if (VideoActivity.isOpen(c)) return true; } catch (Throwable ignored) { }
         try {
             android.media.session.MediaSessionManager m = (android.media.session.MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
             for (android.media.session.MediaController mc : m.getActiveSessions(NowPlaying.component(c))) {
