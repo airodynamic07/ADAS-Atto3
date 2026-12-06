@@ -89,8 +89,8 @@ public final class Prefs {
     }
     public void setBattLevels(java.util.Set<Integer> l) { StringBuilder b = new StringBuilder(); for (int v : l) b.append(b.length() > 0 ? "," : "").append(v); p.edit().putString("battLevels", b.toString()).apply(); }
     /** (Air 2026-12-06) how far the music goes down while the assistant speaks, dB (her voice is raised back by about the same) */
-    public int duckSpeakDb() { return p.getInt("duckSpeakDb", 14); }
-    public void setDuckSpeakDb(int v) { p.edit().putInt("duckSpeakDb", v).apply(); }
+    public int duckSpeakDb() { return p.getInt("duckSpeakDb2", 10); }   // (2026-12-06) 10 dB: fully made up by her voice boost
+    public void setDuckSpeakDb(int v) { p.edit().putInt("duckSpeakDb2", v).apply(); }
     public boolean battBeep() { return p.getBoolean("battBeep", true); }
     public void setBattBeep(boolean b) { p.edit().putBoolean("battBeep", b).apply(); }
     public boolean battVoice() { return p.getBoolean("battVoice", false); }

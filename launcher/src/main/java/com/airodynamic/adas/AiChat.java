@@ -209,7 +209,7 @@ public final class AiChat extends Service {
         talking = true;
         look(C_LISTEN, "listening… speak now");
         if (!speaking) { final CarControl cc = control; musicOn = musicAtStart || cc == null || cc.musicPlaying(); }
-        if (!speaking) duckTo(24); else duckOn();   // (Air 2026-11-27) music down only while you talk and she answers
+        if (!speaking) duckTo(16); else duckOn();   // (2026-12-06) 16 dB while you talk (24 took the volume bar too low)   // (Air 2026-11-27) music down only while you talk and she answers
         if (!silentStart) beep();
         silentStart = false;
         // (Air 2026-11-25: stuck on "listening… speak now" for ever) every turn has a way out: no words for a while = it closes
@@ -540,7 +540,9 @@ public final class AiChat extends Service {
         if (key.isEmpty()) { status("Natee chat: add your Gemini API key in Settings → AI chat"); return; }
         chatting = true; ready = false; retries = 0; picking = false;
         // music playing when the chat opens (before her own sound starts, so Android's "music active" means real music)
-        try { musicAtStart = ((AudioManager) getSystemService(AUDIO_SERVICE)).isMusicActive() || (control != null && control.musicPlaying()); } catch (Throwable e) { musicAtStart = true; }
+        // (Air 2026-12-06: "the volume bar goes down even with no music") Engine Sound and the launcher's own sounds made
+        // Android's "music active" true: only a music app that is really playing counts now
+        try { musicAtStart = control != null && control.musicPlaying(); } catch (Throwable e) { musicAtStart = false; }
         musicOn = musicAtStart;
         talking = false; activityOpen = false; pendingTalk = true;
         duckOn();
@@ -968,7 +970,7 @@ public final class AiChat extends Service {
     // the launcher asks Android to "duck" the other apps (music, YouTube) while she listens and talks. Her voice plays at
     // the normal media volume, as before.
     private android.media.AudioFocusRequest duckReq;
-    private void duckOn() { duckTo(speaking ? prefs.duckSpeakDb() : 24); }
+    private void duckOn() { duckTo(speaking ? prefs.duckSpeakDb() : 16); }
     /** (Air 2026-11-28: "with music I have to shout") the music goes down a lot while she LISTENS (about 24 dB, so the
      *  microphone hears you, not the song), and back up to about 10 dB down while she SPEAKS, with her voice made louder by
      *  the same amount. Back to normal when she has finished. */
@@ -996,7 +998,7 @@ public final class AiChat extends Service {
             if (db <= 0) { to = Math.max(1, Math.round(cur * (wantDb > 15 ? 0.4f : 0.7f))); db = wantDb > 15 ? 14 : 6; }   // the car can't say
             // (Air 2026-12-03: her voice sounds better on the phone) only a small boost (max ~1.6x): the big one made her
             // voice rough; the music goes further down instead
-            voiceGain = (float) Math.min(3.0, Math.pow(10, db / 20));   // raised back by about the same (gently limited)
+            voiceGain = (float) Math.min(3.2, Math.pow(10, db / 20));   // raised back by the same (gently limited): her loudness stays as it was
             if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != to) am.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0);
             if (savedVol <= 0) savedVol = cur;
             duckedVol = to;

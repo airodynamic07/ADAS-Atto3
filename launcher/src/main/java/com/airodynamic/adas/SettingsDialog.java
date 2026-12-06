@@ -252,7 +252,7 @@ public final class SettingsDialog {
         // (Air 2026-12-06) music level while she speaks
         section(c, gVoice, th, "Music while she speaks (only when music is playing)");
         LinearLayout dk = row(c);
-        String[] dkN = {"A little lower", "Lower", "Much lower", "Very low"}; int[] dkV = {8, 14, 20, 26};
+        String[] dkN = {"A little lower", "Lower", "Much lower", "Very low"}; int[] dkV = {6, 10, 14, 20};
         for (int i = 0; i < 4; i++) { final int v2 = dkV[i]; dk.addView(Ui.chip(c, dkN[i], prefs.duckSpeakDb() == v2, th, v -> { prefs.setDuckSpeakDb(v2); redo.run(); }), weight(c)); }
         gVoice.addView(dk);
         // (Air 2026-11-28) how long she remembers what you talked about
