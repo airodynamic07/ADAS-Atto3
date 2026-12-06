@@ -16,6 +16,7 @@ public final class Prefs {
     private final SharedPreferences p;
 
     public Prefs(Context c) { p = c.getSharedPreferences("adas_launcher", Context.MODE_PRIVATE); }
+    public android.content.SharedPreferences sp() { return p; }
 
     public Theme theme() {
         try { return Theme.valueOf(p.getString("theme", Theme.BLUE.name())); } catch (Exception e) { return Theme.BLUE; }

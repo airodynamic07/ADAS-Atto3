@@ -209,7 +209,14 @@ public class GhostActivity extends Activity {
         int[] a = in.getIntArrayExtra(AREAS);
         String sh = in.getStringExtra(SHARE);
         // voice (Air 2026-11-26): Ghost Race small on the left (1), small on the right over Engine Sound (2), or big (0)
-        if ("&ghost_cmd=left".equals(sh) || "&ghost_cmd=right".equals(sh)) { mode = sh.endsWith("left") ? 1 : 2; saveSlot(); place(); return; }
+        // voice: small on the left, in the centre (over Engine Sound) or on the right (over the trip window) (2026-12-06)
+        if ("&ghost_cmd=left".equals(sh) || "&ghost_cmd=center".equals(sh) || "&ghost_cmd=right".equals(sh)) {
+            if (a != null && a.length >= 12) areas = a;
+            if (areas == null || areas.length < 12) return;
+            int[] o = smallOrder();
+            mode = sh.endsWith("left") ? o[0] : sh.endsWith("right") ? o[o.length - 1] : o[Math.min(1, o.length - 1)];
+            saveSlot(); place(); return;
+        }
         if ("&ghost_cmd=mini".equals(sh)) { moveTaskToBack(true); return; }   // "minimize Ghost Race" (2026-12-05)
         if (sh != null && !sh.isEmpty()) { shareHash = sh; mode = 0; }   // big, so the destination search can be seen
         if (a != null && a.length >= 12) areas = a;   // 16 with the right (trip) place

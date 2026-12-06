@@ -16,15 +16,34 @@ import android.widget.TextView;
  * driving for the passenger (Settings can limit it to P). ✕ closes it and the music app plays again.
  */
 public class VideoActivity extends Activity {
-    static final String X = "x", Y = "y", W = "w", H = "h", Q = "q", THEME = "theme";
+    static final String X = "x", Y = "y", W = "w", H = "h", Q = "q", THEME = "theme", BIG = "big", BIGBOX = "bigbox";
+    static final String ACTION_SIZE = "com.airodynamic.adas.VIDEO_SIZE";
+    /** is the song video window open? (kept in a pref: it runs in another process) */
+    static boolean isOpen(android.content.Context c) {
+        return c.getSharedPreferences("video_win", MODE_MULTI_PROCESS).getLong("openAt", 0) > 0;
+    }
+    private int[] smallBox, bigBox;
+    private boolean big;
+    private android.widget.Button sizeB;
+    /** ⤢ big: the size and place of big Ghost Race; ⤡ back over the music box (user, 2026-12-06) */
+    private void setBig(boolean b) {
+        int[] r = b ? bigBox : smallBox;
+        if (r == null) return;
+        big = b;
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.x = r[0]; lp.y = r[1]; lp.width = r[2]; lp.height = r[3];
+        getWindow().setAttributes(lp);
+        if (sizeB != null) { sizeB.setText(b ? "⤡" : "⤢"); }
+    }
     private android.webkit.WebView web;
     private TextView status;
     private boolean fit;
     static int live;   // windows alive in this process
 
-    static void open(Activity from, int x, int y, int w, int h, String query, String theme) {
+    static void open(Activity from, int x, int y, int w, int h, String query, String theme) { open(from, x, y, w, h, query, theme, null, false); }
+    static void open(Activity from, int x, int y, int w, int h, String query, String theme, int[] bigBox, boolean big) {
         from.startActivity(new Intent(from, VideoActivity.class).putExtra(X, x).putExtra(Y, y).putExtra(W, w).putExtra(H, h)
-                .putExtra(Q, query).putExtra(THEME, theme));
+                .putExtra(Q, query).putExtra(THEME, theme).putExtra(BIGBOX, bigBox).putExtra(BIG, big));
         from.overridePendingTransition(0, 0);
     }
 
@@ -47,6 +66,9 @@ public class VideoActivity extends Activity {
         lp.width = in.getIntExtra(W, 600); lp.height = in.getIntExtra(H, 400);
         lp.windowAnimations = 0;
         win.setAttributes(lp);
+        smallBox = new int[]{lp.x, lp.y, lp.width, lp.height};
+        bigBox = in.getIntArrayExtra(BIGBOX);
+        getSharedPreferences("video_win", MODE_MULTI_PROCESS).edit().putLong("openAt", System.currentTimeMillis()).apply();
         setFinishOnTouchOutside(false);
 
         Theme th = new Prefs(this).theme();
@@ -101,8 +123,14 @@ public class VideoActivity extends Activity {
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 40), Gravity.TOP | Gravity.END);
         cl.topMargin = cl.rightMargin = Ui.dp(this, 4);
         root.addView(close, cl);
-        // ⤢ fill (no bars, sides trimmed) ⇄ fit (whole picture with bars) (user, 2026-11-13)
-        android.widget.Button fitB = Ui.chip(this, "⤢", false, th, v -> {
+        // ⤢ big / ⤡ small (2026-12-06), left of the fill / fit button
+        sizeB = Ui.chip(this, "⤢", false, th, v -> setBig(!big));
+        sizeB.setAlpha(0.85f);
+        FrameLayout.LayoutParams zl = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 40), Gravity.TOP | Gravity.END);
+        zl.topMargin = Ui.dp(this, 4); zl.rightMargin = Ui.dp(this, 100);
+        if (bigBox != null) root.addView(sizeB, zl);
+        // ▣ fill (no bars, sides trimmed) ⇄ fit (whole picture with bars) (user, 2026-11-13; was ⤢ until 2026-12-06)
+        android.widget.Button fitB = Ui.chip(this, "▣", false, th, v -> {
             fit = !fit;
             if (web != null) web.evaluateJavascript("location.hash='" + (fit ? "natee-fit" : "natee-fill") + "';", null);
         });
@@ -112,13 +140,20 @@ public class VideoActivity extends Activity {
         root.addView(fitB, fl);
         setContentView(root);
         registerReceiver(closeRx, new android.content.IntentFilter(InfoPanel.ACTION_VIDEO_CLOSE));
+        registerReceiver(sizeRx, new android.content.IntentFilter(ACTION_SIZE));
+        if (in.getBooleanExtra(BIG, false)) setBig(true);
     }
+    private final android.content.BroadcastReceiver sizeRx = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) { setBig(i.getBooleanExtra("big", true)); }
+    };
     private final android.content.BroadcastReceiver closeRx = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, Intent i) { finish(); }
     };
 
     @Override protected void onDestroy() {
         try { unregisterReceiver(closeRx); } catch (Exception ignored) { }
+        try { unregisterReceiver(sizeRx); } catch (Exception ignored) { }
+        getSharedPreferences("video_win", MODE_MULTI_PROCESS).edit().putLong("openAt", 0).apply();
         closeGecko();
         super.onDestroy();
         live--;

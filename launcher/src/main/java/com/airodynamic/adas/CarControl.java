@@ -82,9 +82,9 @@ final class CarControl {
                         .put("required", new JSONArray().put("left").put("right"))));
         f.put(fn("engine_sound", "Start or stop the Engine Sound (the petrol engine sound in the middle window).",
                 props("on", "boolean", "true = start, false = stop")));
-        f.put(fn("ghost_race", "Open or control Ghost Race (the launcher's map / navigation / race app; 'open Ghost Race' = full_screen): full_screen (open it big / enlarge), small_left (minimize, left window), small_right (small, on top of Engine Sound), super_small (hide to a small bar over every app), navigation_mode, map_mode, "
+        f.put(fn("ghost_race", "Open or control Ghost Race (the launcher's map / navigation / race app; 'open Ghost Race' = full_screen): full_screen (open it big / enlarge), small_left (minimize, left window), small_center (small, middle window, on top of Engine Sound), small_right (small, right window, on top of the trip window), super_small (hide to a small bar over every app), navigation_mode, map_mode, "
                 + "avoid_tolls (เลี่ยงทางด่วน), allow_tolls (ใช้ทางด่วนได้), fastest (เร็วที่สุด), shortest (สั้นที่สุด).",
-                props("action", "string", "full_screen (enlarge), small_left (minimize to the left window), small_right (small, on top of Engine Sound), super_small (small bar over every app), favorites (open the favourites list), navigation_mode, map_mode, avoid_tolls, allow_tolls, fastest or shortest")));
+                props("action", "string", "full_screen (enlarge), small_left (minimize to the left window), small_center (small in the middle, on top of Engine Sound), small_right (small on the right, on top of the trip window), super_small (small bar over every app), favorites (open the favourites list), navigation_mode, map_mode, avoid_tolls, allow_tolls, fastest or shortest")));
         f.put(fn("youtube_music_list", "Open the driver's own list in YouTube Music: liked (liked songs / favourites / เพลงที่ชอบ) or library (คลังเพลง).",
                 props("which", "string", "liked or library")));
         f.put(fn("set_cabin_light", "Cabin / reading light: this car has no command for it, so say it can't be done from here.", props("on", "boolean", "true = on, false = off")));
@@ -107,6 +107,8 @@ final class CarControl {
                 + " is stuck'), or an idea for a new function ('idea: show the charging time on the dashboard').", rp));
         f.put(fn("navigate", "Start Google Maps navigation to a place: an address, a place name, or 'home' / 'work' (the driver's saved places).",
                 props("destination", "string", "where to go, e.g. home, Central World, a full address")));
+        f.put(fn("song_video", "The song video window on the launcher's Now playing box (🎬): open (the playing song's video), big (maximize: the size of big Ghost Race), small (minimize back over the music box) or close.",
+                props("action", "string", "open, big, small or close")));
         f.put(fn("youtube_video", "Search and open a YouTube video. Always call it when asked; the app itself decides if it may open.",
                 props("query", "string", "what to search for, e.g. Radiohead Creep live")));
         f.put(fn("navigate_ghost_race", "Open Ghost Race (the driver's own navigation and race app in this launcher) with a destination: use"
@@ -255,7 +257,7 @@ final class CarControl {
                 case "engine_sound": return voice(a.optBoolean("on", true) ? "engine_on" : "engine_off", a.optBoolean("on", true) ? "Engine Sound is starting (the first start loads the sounds, a few seconds)" : "Engine Sound stopping");
                 case "ghost_race": {
                     String act = a.optString("action", "").toLowerCase(Locale.US);
-                    String cmd = act.startsWith("fav") || act.contains("โปรด") ? "favorites" : act.contains("super") || act.contains("hide") || act.contains("bar") || act.contains("ซ่อน") ? "mini" : act.contains("left") || act.startsWith("mini") ? "left" : act.contains("right") ? "right"
+                    String cmd = act.startsWith("fav") || act.contains("โปรด") ? "favorites" : act.contains("super") || act.contains("hide") || act.contains("bar") || act.contains("ซ่อน") ? "mini" : act.contains("left") || act.contains("ซ้าย") || act.startsWith("mini") ? "left" : act.contains("cent") || act.contains("middle") || act.contains("กลาง") ? "center" : act.contains("right") || act.contains("ขวา") ? "right"
                             : act.startsWith("full") || act.startsWith("enlarge") || act.startsWith("big") ? "full" : act.startsWith("nav") ? "nav" : act.startsWith("map") ? "map"
                             : act.startsWith("avoid") ? "avoid_tolls" : act.startsWith("allow") ? "allow_tolls" : act.startsWith("fast") ? "fastest" : act.startsWith("short") ? "shortest" : "";
                     if (cmd.isEmpty()) return res(false, "unknown Ghost Race action " + act);
@@ -297,6 +299,7 @@ final class CarControl {
                     return res(true, "Ghost Race is searching for " + d + ": tap the right result to start");
                 }
                 case "youtube_video": return youtube(a.optString("query", ""));
+                case "song_video": return songVideo(a.optString("action", "").toLowerCase(Locale.US));
                 case "open_app": return openApp(a.optString("name", ""));
                 case "music": { musicSeconds = a.optInt("seconds", 10); return music(a.optString("action", ""), a.optString("query", "")); }
                 default: return res(false, "unknown tool " + name);
@@ -717,6 +720,26 @@ final class CarControl {
                     + (q.equals("Home") || q.equals("Work") ? "; uses the Home/Work saved in Google Maps" : ""));
         }
         return res(false, "Google Maps isn't installed");
+    }
+
+    /** The song video window (2026-12-06): open it, make it big / small, or close it. Big / small / close go straight to
+     *  the window (bringing the launcher forward would close it). */
+    private JSONObject songVideo(String act) throws Exception {
+        boolean open = VideoActivity.isOpen(c);
+        if (act.startsWith("clos") || act.contains("ปิด")) {
+            c.sendBroadcast(new android.content.Intent(InfoPanel.ACTION_VIDEO_CLOSE).setPackage(c.getPackageName()));
+            return res(true, "song video closed");
+        }
+        boolean big = act.startsWith("big") || act.startsWith("max") || act.startsWith("full") || act.contains("enlarge") || act.contains("ใหญ่");
+        boolean small = act.startsWith("small") || act.startsWith("min") || act.contains("เล็ก");
+        if ((big || small) && open) {
+            c.sendBroadcast(new android.content.Intent(VideoActivity.ACTION_SIZE).setPackage(c.getPackageName()).putExtra("big", big));
+            return res(true, big ? "song video made big" : "song video made small");
+        }
+        if (!CarData.get(c).last().parked() && !new Prefs(c).videoWhileDriving())
+            return res(false, "the song video opens only in P (Settings → Song video → While driving too allows it for the passenger)");
+        new Prefs(c).sp().edit().putBoolean("videoOpenBig", big).apply();
+        return voice("video", big ? "opening the song video big" : "opening the song video");
     }
 
     /** YouTube search, opened full screen: only in P (the project's rule: video only when parked). */

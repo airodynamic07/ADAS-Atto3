@@ -257,6 +257,8 @@ public final class InfoPanel implements Panel {
     // ---- the song's video over the Now playing card (user, 2026-11-13)
     private boolean pausedForVideo, videoOpen;
     static final String ACTION_VIDEO_CLOSE = "com.airodynamic.adas.VIDEO_CLOSE";
+    /** voice "open the song video" (2026-12-06) */
+    void openVideoVoice() { openVideo(); }
     private void openVideo() {
         String q = music.songQuery();
         if (q == null) { android.widget.Toast.makeText(c, "Play a song first", android.widget.Toast.LENGTH_SHORT).show(); return; }
@@ -270,7 +272,10 @@ public final class InfoPanel implements Panel {
         pausedForVideo = music.pauseMusic();
         videoOpen = true;
         String t = th == Theme.RED ? "red" : th == Theme.WHITE ? "white" : "blue";
-        VideoActivity.open((android.app.Activity) c, l[0], l[1], v.getWidth(), v.getHeight(), q, t);
+        int[] bb = MusicCard.bigArea != null ? MusicCard.bigArea.get() : null;
+        boolean big = prefs.sp().getBoolean("videoOpenBig", false);
+        prefs.sp().edit().putBoolean("videoOpenBig", false).apply();
+        VideoActivity.open((android.app.Activity) c, l[0], l[1], v.getWidth(), v.getHeight(), q, t, bb, big);
     }
 
     @Override public void setActive(boolean a) {

@@ -184,7 +184,8 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
                 try { engineHost().soundLevel(p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3])); } catch (Throwable ignored) { }
             }
             else if (v.startsWith("ghost:")) engineHost().shareToGhost("&ghost_cmd=" + android.net.Uri.encode(v.substring(6)));
-            else if (v.equals("settings")) openSettings();   // (2026-12-05) the Car care pop-up's "Open Car care"
+            else if (v.equals("settings")) openSettings();
+            else if (v.equals("video") && panels[2] instanceof InfoPanel) ((InfoPanel) panels[2]).openVideoVoice();   // (2026-12-06)   // (2026-12-05) the Car care pop-up's "Open Car care"
         }, 600);
     }
 
