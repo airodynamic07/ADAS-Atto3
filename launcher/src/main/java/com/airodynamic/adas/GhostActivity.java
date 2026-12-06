@@ -205,15 +205,20 @@ public class GhostActivity extends Activity {
             if (mini == null) mini = new GhostMini(this);
             mini.show();
             gecko.load("javascript:window.__nateeHide&&window.__nateeHide(true);window.__nateeMini=true;void 0");
+            // the GPS goes to the page every 5 s while hidden too: if the page runs, the trip, the ETA and the turn move on
+            feed.removeCallbacksAndMessages(null);
+            feed.postDelayed(feedTick, 5000);
         }
     }
 
     private GhostMini mini;
-    @Override protected void onStart() {
-        super.onStart();
-        if (mini == null || gecko == null) return;
-        java.util.List<double[]> fx = mini.hide();
-        // the GPS logged while hidden goes to Ghost Race in order (a few hundred per message), then its own GPS again
+    private final android.os.Handler feed = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable feedTick = new Runnable() { @Override public void run() {
+        if (mini == null || !mini.shown() || gecko == null) return;
+        sendFixes(mini.drain());
+        feed.postDelayed(this, 5000);
+    } };
+    private void sendFixes(java.util.List<double[]> fx) {
         StringBuilder b = new StringBuilder();
         int n = 0;
         for (double[] f : fx) {
@@ -223,6 +228,12 @@ public class GhostActivity extends Activity {
             if (++n % 300 == 0) { b.append("]);void 0"); gecko.load(b.toString()); b.setLength(0); }
         }
         if (b.length() > 0) { b.append("]);void 0"); gecko.load(b.toString()); }
+    }
+    @Override protected void onStart() {
+        super.onStart();
+        if (mini == null || gecko == null) return;
+        feed.removeCallbacksAndMessages(null);
+        sendFixes(mini.hide());
         gecko.load("javascript:window.__nateeHide&&window.__nateeHide(false);window.__nateeMini=false;void 0");
     }
 

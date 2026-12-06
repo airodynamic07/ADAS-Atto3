@@ -40,6 +40,8 @@ final class GhostMini {
     private LocationManager lm;
     private final LocationListener gps = new LocationListener() {
         @Override public void onLocationChanged(Location l) {
+            if (lastLoc != null && l.getAccuracy() < 50) { float d = lastLoc.distanceTo(l); if (d < 200) movedM += d; }
+            lastLoc = l;
             synchronized (fixes) {
                 if (fixes.size() > 20000) fixes.remove(0);
                 fixes.add(new double[]{l.getTime(), l.getLatitude(), l.getLongitude(), l.hasSpeed() ? l.getSpeed() : -1, l.hasBearing() ? l.getBearing() : -1, l.hasAccuracy() ? l.getAccuracy() : 20});
@@ -49,6 +51,18 @@ final class GhostMini {
         @Override public void onProviderEnabled(String p) { }
         @Override public void onProviderDisabled(String p) { }
     };
+
+    // (Air 2026-12-06: "the bar never moves while Netflix is on") the hidden page hardly runs, so the bar keeps itself
+    // going: the REC time ticks here, and km / ETA / turn distance count down with the distance the car really drove
+    private Location lastLoc;
+    private volatile double movedM;
+    private int baseRec; private long baseT, baseAt; private double baseEta = -1, baseKm = -1, baseTurnD = -1;
+    private String baseTurnMsg = "", baseTurnShape = "";
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable tick = new Runnable() { @Override public void run() { if (root == null) return; draw(); h.postDelayed(this, 1000); } };
+
+    /** the fixes logged since the last call (sent to the page while hidden, in order) */
+    List<double[]> drain() { synchronized (fixes) { List<double[]> out = new ArrayList<>(fixes); fixes.clear(); return out; } }
 
     GhostMini(android.app.Activity a) {
         act = a;
@@ -126,25 +140,40 @@ final class GhostMini {
         lp.x = store.getInt("x", Ui.dp(c, 24));
         lp.y = store.getInt("y", dm.heightPixels - Ui.dp(c, 170));
         try { wm.addView(root, lp); } catch (Throwable e) { root = null; }
+        h.removeCallbacks(tick); h.postDelayed(tick, 1000);
     }
 
     /** Ghost Race is back: remove the bar, stop the GPS log; returns the fixes logged meanwhile */
     List<double[]> hide() {
         try { if (lm != null) lm.removeUpdates(gps); } catch (Throwable ignored) { }
         lm = null;
+        h.removeCallbacks(tick);
         if (root != null) { try { wm.removeView(root); } catch (Throwable ignored) { } root = null; }
         synchronized (fixes) { List<double[]> out = new ArrayList<>(fixes); fixes.clear(); return out; }
     }
 
     /** "mini?{json}" from the page: {rec 0/1/2, t s, eta s, km m, turn {d, m, s}} */
     void update(String json) {
-        if (root == null) return;
         try {
             JSONObject o = new JSONObject(json);
-            int r = o.optInt("rec"); long t = o.optLong("t");
-            rec.setText(r == 0 ? "Ghost Race" : (r == 1 ? "● REC " : "⏸ ") + String.format(Locale.US, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60));
-            rec.setTextColor(r == 1 ? 0xFFFF5A5A : 0xFFEAF1FF);
-            double e = o.optDouble("eta", -1), km = o.optDouble("km", -1);
+            baseRec = o.optInt("rec"); baseT = o.optLong("t"); baseAt = System.currentTimeMillis();
+            baseEta = o.optDouble("eta", -1); baseKm = o.optDouble("km", -1);
+            JSONObject tr = o.optJSONObject("turn");
+            baseTurnD = tr != null ? tr.optDouble("d", -1) : -1;
+            baseTurnMsg = tr != null ? tr.optString("m") : ""; baseTurnShape = tr != null ? tr.optString("s") : "";
+            movedM = 0;
+        } catch (Throwable ignored) { }
+        draw();
+    }
+
+    private void draw() {
+        if (root == null || baseAt == 0) return;
+        try {
+            long t = baseT + (baseRec == 1 ? (System.currentTimeMillis() - baseAt) / 1000 : 0);
+            rec.setText(baseRec == 0 ? "Ghost Race" : (baseRec == 1 ? "● REC " : "⏸ ") + String.format(Locale.US, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60));
+            rec.setTextColor(baseRec == 1 ? 0xFFFF5A5A : 0xFFEAF1FF);
+            double km = baseKm >= 0 ? Math.max(0, baseKm - movedM) : -1;
+            double e = baseEta >= 0 ? (baseKm > 0 ? baseEta * km / baseKm : Math.max(0, baseEta - (System.currentTimeMillis() - baseAt) / 1000.0)) : -1;
             if (e >= 0) {
                 java.util.Calendar cal = java.util.Calendar.getInstance(); cal.add(java.util.Calendar.SECOND, (int) e);
                 String arrive = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(cal.getTime());
@@ -153,12 +182,11 @@ final class GhostMini {
                         + (km >= 0 ? " · " + (km >= 1000 ? String.format(Locale.US, "%.1f km", km / 1000) : Math.round(km) + " m") : ""));
                 eta.setVisibility(View.VISIBLE);
             } else eta.setVisibility(View.GONE);
-            JSONObject tr = o.optJSONObject("turn");
-            if (tr != null && tr.optDouble("d", 9999) <= 500) {
-                double d = tr.optDouble("d");
+            double d = baseTurnD >= 0 ? baseTurnD - movedM : -1;
+            if (d >= 0 && d <= 500) {
                 turnDist.setText(d >= 100 ? Math.round(d / 10) * 10 + " m" : Math.round(d) + " m");
-                turnMsg.setText(tr.optString("m"));
-                turnArrow.setText(arrow(tr.optString("s")));
+                turnMsg.setText(baseTurnMsg);
+                turnArrow.setText(arrow(baseTurnShape));
                 turnCard.setVisibility(View.VISIBLE);
             } else turnCard.setVisibility(View.GONE);
         } catch (Throwable ignored) { }
