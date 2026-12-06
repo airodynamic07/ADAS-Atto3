@@ -123,6 +123,8 @@ public class VideoActivity extends Activity {
             web.setWebChromeClient(new android.webkit.WebChromeClient() {
                 @Override public void onPermissionRequest(android.webkit.PermissionRequest r) {
                     // copy-protected video (Netflix) only; nothing else (camera, mic) is given
+                    // YouTube gets none (2026-12-06): with it allowed, music videos played half a second and stopped
+                    if (!site) { r.deny(); return; }
                     java.util.List<String> ok = new java.util.ArrayList<>();
                     for (String s : r.getResources()) if (android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(s)) ok.add(s);
                     if (ok.isEmpty()) r.deny(); else r.grant(ok.toArray(new String[0]));
