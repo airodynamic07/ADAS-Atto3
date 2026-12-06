@@ -107,8 +107,8 @@ final class CarControl {
                 + " is stuck'), or an idea for a new function ('idea: show the charging time on the dashboard').", rp));
         f.put(fn("navigate", "Start Google Maps navigation to a place: an address, a place name, or 'home' / 'work' (the driver's saved places).",
                 props("destination", "string", "where to go, e.g. home, Central World, a full address")));
-        f.put(fn("song_video", "The song video window on the launcher's Now playing box (🎬): open (the playing song's video), big (maximize: the size of big Ghost Race), small (minimize back over the music box) or close.",
-                props("action", "string", "open, big, small or close")));
+        f.put(fn("song_video", "The song video window on the launcher's Now playing box (🎬): open (the playing song's video), big (maximize: the size of big Ghost Race), small (minimize back over the music box) or close. netflix = open Netflix's website inside this window (a test; use it when asked for Netflix in the window / on the launcher screen, not for the Netflix app).",
+                props("action", "string", "open, big, small, close or netflix")));
         f.put(fn("youtube_video", "Search and open a YouTube video. Always call it when asked; the app itself decides if it may open.",
                 props("query", "string", "what to search for, e.g. Radiohead Creep live")));
         f.put(fn("navigate_ghost_race", "Open Ghost Race (the driver's own navigation and race app in this launcher) with a destination: use"
@@ -729,6 +729,11 @@ final class CarControl {
         if (act.startsWith("clos") || act.contains("ปิด")) {
             c.sendBroadcast(new android.content.Intent(InfoPanel.ACTION_VIDEO_CLOSE).setPackage(c.getPackageName()));
             return res(true, "song video closed");
+        }
+        if (act.contains("netflix") || act.contains("เน็ตฟลิกซ์")) {
+            if (!CarData.get(c).last().parked() && !new Prefs(c).videoWhileDriving())
+                return res(false, "Netflix opens only in P (Settings → Song video → While driving too allows it for the passenger)");
+            return voice("netflix", "opening Netflix's website in the video window (a test: Netflix may refuse to play there)");
         }
         boolean big = act.startsWith("big") || act.startsWith("max") || act.startsWith("full") || act.contains("enlarge") || act.contains("ใหญ่");
         boolean small = act.startsWith("small") || act.startsWith("min") || act.contains("เล็ก");

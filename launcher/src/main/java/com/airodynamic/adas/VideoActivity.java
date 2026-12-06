@@ -17,6 +17,7 @@ import android.widget.TextView;
  */
 public class VideoActivity extends Activity {
     static final String X = "x", Y = "y", W = "w", H = "h", Q = "q", THEME = "theme", BIG = "big", BIGBOX = "bigbox";
+    static final String URL = "url";
     static final String ACTION_SIZE = "com.airodynamic.adas.VIDEO_SIZE", ACTION_SIZED = "com.airodynamic.adas.VIDEO_SIZED";
     /** is the song video window open? (kept in a pref: it runs in another process) */
     static boolean isOpen(android.content.Context c) {
@@ -43,9 +44,10 @@ public class VideoActivity extends Activity {
     static int live;   // windows alive in this process
 
     static void open(Activity from, int x, int y, int w, int h, String query, String theme) { open(from, x, y, w, h, query, theme, null, false); }
-    static void open(Activity from, int x, int y, int w, int h, String query, String theme, int[] bigBox, boolean big) {
+    static void open(Activity from, int x, int y, int w, int h, String query, String theme, int[] bigBox, boolean big) { open(from, x, y, w, h, query, theme, bigBox, big, null); }
+    static void open(Activity from, int x, int y, int w, int h, String query, String theme, int[] bigBox, boolean big, String url) {
         from.startActivity(new Intent(from, VideoActivity.class).putExtra(X, x).putExtra(Y, y).putExtra(W, w).putExtra(H, h)
-                .putExtra(Q, query).putExtra(THEME, theme).putExtra(BIGBOX, bigBox).putExtra(BIG, big));
+                .putExtra(Q, query).putExtra(THEME, theme).putExtra(BIGBOX, bigBox).putExtra(BIG, big).putExtra(URL, url));
         from.overridePendingTransition(0, 0);
     }
 
@@ -85,6 +87,10 @@ public class VideoActivity extends Activity {
         try {
             String q = in.getStringExtra(Q);
             String url = "https://m.youtube.com/results?search_query=" + android.net.Uri.encode((q == null ? "" : q) + " official video");
+            // (test, 2026-12-06) Netflix's website: it plays only in computer browsers, so this window says it is one
+            // and allows copy-protected video. Netflix may still refuse.
+            final boolean site = in.getStringExtra(URL) != null;
+            if (site) url = in.getStringExtra(URL);
             web = new android.webkit.WebView(this);
             android.webkit.WebSettings ws = web.getSettings();
             ws.setJavaScriptEnabled(true);
@@ -93,6 +99,12 @@ public class VideoActivity extends Activity {
             ws.setUseWideViewPort(true);
             ws.setLoadWithOverviewMode(true);
             web.setBackgroundColor(Color.BLACK);
+            if (site) {
+                ws.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+                android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+                seekOff = true;   // Netflix has its own controls (moving its video from outside breaks it)
+            }
             final String fitCss = asset("ytfit/fit.css"), fitJs = asset("ytfit/fit.js");
             web.setWebViewClient(new android.webkit.WebViewClient() {
                 @Override public void onPageStarted(android.webkit.WebView v, String u, android.graphics.Bitmap f) { show("Loading…"); fit(v); }
@@ -102,12 +114,20 @@ public class VideoActivity extends Activity {
                 }
                 /** only the video, filling the box: the same rules as before, put into the page (user, 2026-11-13) */
                 private void fit(android.webkit.WebView v) {
+                    if (site) return;
                     v.evaluateJavascript("(function(){if(!document.getElementById('natee-fit')){var s=document.createElement('style');s.id='natee-fit';"
                             + "s.textContent=" + org.json.JSONObject.quote(fitCss) + ";(document.head||document.documentElement).appendChild(s);"
                             + fitJs + "}})()", null);
                 }
             });
-            web.setWebChromeClient(new android.webkit.WebChromeClient());
+            web.setWebChromeClient(new android.webkit.WebChromeClient() {
+                @Override public void onPermissionRequest(android.webkit.PermissionRequest r) {
+                    // copy-protected video (Netflix) only; nothing else (camera, mic) is given
+                    java.util.List<String> ok = new java.util.ArrayList<>();
+                    for (String s : r.getResources()) if (android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(s)) ok.add(s);
+                    if (ok.isEmpty()) r.deny(); else r.grant(ok.toArray(new String[0]));
+                }
+            });
             root.addView(web, new FrameLayout.LayoutParams(-1, -1));
             status = Ui.text(this, "", 13, Color.WHITE, false);
             status.setBackgroundColor(0xB0000000);
@@ -181,12 +201,12 @@ public class VideoActivity extends Activity {
     private android.widget.SeekBar seek;
     private TextView seekPos, seekLen;
     private double vidLen;
-    private boolean dragging;
+    private boolean dragging, seekOff;
     private long seekUntil;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private static String mmss(double sec) { long s = (long) sec; return (s / 60) + ":" + String.format(java.util.Locale.US, "%02d", s % 60); }
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (seekRow != null) {
+        if (seekRow != null && !seekOff) {
             seekUntil = android.os.SystemClock.uptimeMillis() + 4000;
             if (seekRow.getVisibility() != android.view.View.VISIBLE) { seekRow.setVisibility(android.view.View.VISIBLE); ui.removeCallbacks(seekTick); ui.post(seekTick); }
         }
