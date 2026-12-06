@@ -46,6 +46,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         }
         return engineHost;
     }
+    static final String ACTION_MUSIC_BOX = "com.airodynamic.adas.MUSIC_BOX";
     private final android.content.BroadcastReceiver videoSizedRx = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, android.content.Intent i) {
             if (panels[2] instanceof InfoPanel) ((InfoPanel) panels[2]).musicBig(i.getBooleanExtra("big", false));
@@ -105,6 +106,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         // and a small Ghost Race map moves to the right place out of its way
         registerReceiver(ghostSlotRx, new IntentFilter(GhostActivity.ACTION_SLOT));
         registerReceiver(videoSizedRx, new IntentFilter(VideoActivity.ACTION_SIZED));
+        registerReceiver(videoSizedRx, new IntentFilter(ACTION_MUSIC_BOX));   // voice: music box big / small (2026-12-06)
         MusicCard.bigArea = this::ghostArea;
         MusicCard.onBig = () -> { try { sendBroadcast(new android.content.Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true)); } catch (Throwable ignored) { } };
         rebuild();

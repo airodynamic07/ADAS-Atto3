@@ -107,6 +107,8 @@ final class CarControl {
                 + " is stuck'), or an idea for a new function ('idea: show the charging time on the dashboard').", rp));
         f.put(fn("navigate", "Start Google Maps navigation to a place: an address, a place name, or 'home' / 'work' (the driver's saved places).",
                 props("destination", "string", "where to go, e.g. home, Central World, a full address")));
+        f.put(fn("music_box", "The launcher's music box (Now playing with lyrics): big (maximize / full screen: the size of big Ghost Race) or small (minimize back).",
+                props("action", "string", "big or small")));
         f.put(fn("song_video", "The song video window on the launcher's Now playing box (🎬): open (the playing song's video), big (maximize: the size of big Ghost Race), small (minimize back over the music box) or close. netflix = open Netflix's website inside this window (a test; use it when asked for Netflix in the window / on the launcher screen, not for the Netflix app).",
                 props("action", "string", "open, big, small, close or netflix")));
         f.put(fn("youtube_video", "Search and open a YouTube video. Always call it when asked; the app itself decides if it may open.",
@@ -299,6 +301,12 @@ final class CarControl {
                     return res(true, "Ghost Race is searching for " + d + ": tap the right result to start");
                 }
                 case "youtube_video": return youtube(a.optString("query", ""));
+                case "music_box": {
+                    String ma = a.optString("action", "").toLowerCase(Locale.US);
+                    boolean mb = !(ma.startsWith("small") || ma.startsWith("min") || ma.contains("เล็ก"));
+                    c.sendBroadcast(new android.content.Intent(LauncherActivity.ACTION_MUSIC_BOX).setPackage(c.getPackageName()).putExtra("big", mb));
+                    return res(true, mb ? "music box made big" : "music box made small");
+                }
                 case "song_video": return songVideo(a.optString("action", "").toLowerCase(Locale.US));
                 case "open_app": return openApp(a.optString("name", ""));
                 case "music": { musicSeconds = a.optInt("seconds", 10); return music(a.optString("action", ""), a.optString("query", "")); }
