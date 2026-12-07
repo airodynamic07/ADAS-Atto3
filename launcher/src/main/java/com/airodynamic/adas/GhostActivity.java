@@ -249,6 +249,9 @@ public class GhostActivity extends Activity {
     private final android.os.Handler feed = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable feedTick = new Runnable() { @Override public void run() {
         if (mini == null || gecko == null) return;
+        // (2026-12-07) hidden: the page is asleep and points sent to it got lost (the straight line came back):
+        // they are kept and handed over all together when Ghost Race shows again (onStart)
+        if (!shownNow) { feed.postDelayed(this, 5000); return; }
         java.util.List<double[]> fx = mini.drain();
         boolean fresh = android.os.SystemClock.elapsedRealtime() - mini.lastFixAt < 8000 && mini.lastFixAt > 0;
         if (!fx.isEmpty()) {

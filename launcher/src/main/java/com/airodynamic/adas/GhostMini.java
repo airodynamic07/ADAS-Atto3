@@ -78,6 +78,8 @@ final class GhostMini {
     boolean shown() { return root != null; }
 
     volatile long lastFixAt;
+    /** no GPS fix for 15 s (shown on the bar, so a gap can be seen as it happens) */
+    private boolean gpsLost() { return lastFixAt == 0 || android.os.SystemClock.elapsedRealtime() - lastFixAt > 15000; }
     /** (2026-12-06: the drive line still cut corners) the car's GPS is logged here the whole time Ghost Race is open
      *  and handed to the page every second, so the trip never depends on the browser's own location */
     @SuppressLint("MissingPermission")
@@ -172,6 +174,11 @@ final class GhostMini {
     void update(String json) {
         try {
             JSONObject o = new JSONObject(json);
+            // (2026-12-07: "the bar moves for a while, then stops") the sleeping page keeps sending the same old
+            // numbers: those don't reset the bar, it keeps counting down with the distance driven
+            JSONObject t0 = o.optJSONObject("turn");
+            double km0 = o.optDouble("km", -1), d0 = t0 != null ? t0.optDouble("d", -1) : -1;
+            if (baseAt != 0 && o.optInt("rec") == baseRec && Math.abs(km0 - baseKm) < 1 && Math.abs(d0 - baseTurnD) < 1) { draw(); return; }
             baseRec = o.optInt("rec"); baseT = o.optLong("t"); baseAt = System.currentTimeMillis();
             baseEta = o.optDouble("eta", -1); baseKm = o.optDouble("km", -1);
             JSONObject tr = o.optJSONObject("turn");
@@ -195,7 +202,8 @@ final class GhostMini {
                 String arrive = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(cal.getTime());
                 long min = Math.round(e / 60);
                 eta.setText("🏁 " + (min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min") + " · " + arrive
-                        + (km >= 0 ? " · " + (km >= 1000 ? String.format(Locale.US, "%.1f km", km / 1000) : Math.round(km) + " m") : ""));
+                        + (km >= 0 ? " · " + (km >= 1000 ? String.format(Locale.US, "%.1f km", km / 1000) : Math.round(km) + " m") : "")
+                        + (gpsLost() ? " · no GPS" : ""));
                 eta.setVisibility(View.VISIBLE);
             } else eta.setVisibility(View.GONE);
             double d = baseTurnD >= 0 ? baseTurnD - movedM : -1;
