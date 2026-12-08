@@ -166,6 +166,18 @@ public final class AiChat extends Service {
     private void sayYes(Runnable then) {
         WebSocket s = ws;
         yesThen = then;
+        // (Air 2026-12-08: "you said Yes after I finished") asking Google for the "Yes" takes a few seconds: her own
+        // "Yes" is kept from the first time and played the moment she is connected
+        byte[] kept = keptYes();
+        if (kept != null) {
+            yesRec = null;
+            int step = 4800;
+            for (int o = 0; o < kept.length; o += step) playQ.offer(java.util.Arrays.copyOfRange(kept, o, Math.min(kept.length, o + step)));
+            main.postDelayed(this::waitYesVoice, 150);
+            main.postDelayed(yesGiveUp, 4000);
+            return;
+        }
+        yesRec = new java.io.ByteArrayOutputStream();
         try {
             if (s == null) throw new IllegalStateException();
             s.send(new JSONObject().put("clientContent", new JSONObject().put("turns", new JSONArray().put(new JSONObject()
@@ -174,6 +186,27 @@ public final class AiChat extends Service {
                     .put("turnComplete", true)).toString());
         } catch (Throwable e) { yesThen = null; beep(); main.postDelayed(() -> { if (chatting) { silentStart = true; then.run(); } }, 200); return; }
         main.postDelayed(yesGiveUp, 5000);   // no answer from Google: a beep and listen anyway
+    }
+    /** her "Yes" being recorded the first time (null when not) */
+    private volatile java.io.ByteArrayOutputStream yesRec;
+    private java.io.File yesFile() { return new java.io.File(getFilesDir(), "yes_" + prefs.aiVoice().replaceAll("[^A-Za-z0-9]", "") + ".pcm"); }
+    private byte[] keptYes() {
+        try {
+            java.io.File f = yesFile();
+            if (!f.exists() || f.length() < 4000 || f.length() > 400_000) return null;
+            byte[] b = new byte[(int) f.length()];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) { int n = 0; while (n < b.length) { int k = in.read(b, n, b.length - n); if (k < 0) break; n += k; } }
+            return b;
+        } catch (Throwable e) { return null; }
+    }
+    private void keepYes() {
+        java.io.ByteArrayOutputStream r = yesRec;
+        yesRec = null;
+        if (r == null) return;
+        byte[] b = r.toByteArray();
+        // only a short answer is kept (just "Yes"): a long one means she said more
+        if (b.length < 4000 || b.length > OUT_RATE * 2 * 2) return;
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(yesFile())) { o.write(b); } catch (Throwable ignored) { }
     }
     private final Runnable yesGiveUp = () -> { if (yesThen != null) { beep(); runYes(); } };
     private void waitYesVoice() {
@@ -804,13 +837,19 @@ public final class AiChat extends Service {
                 JSONArray parts = mt.optJSONArray("parts");
                 for (int i = 0; parts != null && i < parts.length(); i++) {
                     JSONObject d = parts.getJSONObject(i).optJSONObject("inlineData");
-                    if (d != null && d.optString("mimeType").startsWith("audio") && !dropReply) { modelTurnOpen = true; playQ.offer(Base64.decode(d.getString("data"), Base64.DEFAULT)); }
+                    if (d != null && d.optString("mimeType").startsWith("audio") && !dropReply) {
+                        modelTurnOpen = true;
+                        byte[] pcm = Base64.decode(d.getString("data"), Base64.DEFAULT);
+                        java.io.ByteArrayOutputStream yr = yesRec;
+                        if (yr != null && yesThen != null) yr.write(pcm, 0, pcm.length);
+                        playQ.offer(pcm);
+                    }
                 }
             }
             if (sc.optBoolean("interrupted")) { playQ.clear(); modelTurnOpen = false; }
             if (sc.optBoolean("turnComplete")) modelTurnOpen = false;
             if (sc.optBoolean("turnComplete") && dropReply) { dropReply = false; return; }
-            if (sc.optBoolean("turnComplete") && yesThen != null) { main.post(() -> { awaitingAnswer = false; gem.setLength(0); newTurn = true; waitYesVoice(); }); return; }
+            if (sc.optBoolean("turnComplete") && yesThen != null) { keepYes(); main.post(() -> { awaitingAnswer = false; gem.setLength(0); newTurn = true; waitYesVoice(); }); return; }
             if (sc.optBoolean("turnComplete")) main.post(() -> { awaitingAnswer = false; remember(you.toString(), gem.toString()); lastAnswer = gem.toString(); newTurn = true; lastActive = System.currentTimeMillis(); if (playQ.isEmpty() && !speaking) answerDone(); });
         } catch (Exception ignored) { }
     }
