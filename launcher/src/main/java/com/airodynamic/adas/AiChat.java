@@ -268,13 +268,7 @@ public final class AiChat extends Service {
         if (!ready) { pendingTalk = true; return; }
         // (Air 2026-12-08: "the first word gets missed when I talk before she's connected") the first turn of a chat
         // starts with her saying "Yes": that means she is connected and listening from then on
-        // "Yes" in her voice replaces the "talk now" beep (Air 2026-12-08): at the start of a chat and when the mic is
-        // pressed again; listening again by itself after an answer stays silent
-        if (sayYesFirst || !silentStart) {
-            sayYesFirst = false;
-            if (!"translate".equals(sessionKind)) { sayYes(this::startTalk); return; }
-            beep(); silentStart = true;   // translate: the interpreter would translate the "Yes" request, a beep instead
-        }
+        // ("Yes" when ready was tried on 2026-12-08 and taken out again at Air's request: it came at the wrong time)
         playQ.clear();                     // talking over Gemini stops its answer
         heard = false; activityOpen = false; lastVoiceAt = 0;
         talking = true;
@@ -624,7 +618,7 @@ public final class AiChat extends Service {
         // translate remembered but no languages yet: she asks for them first
         if ("translate".equals(prefs.aiMode()) && pair() == null) { picking = true; askPair = true; pendingTalk = false; refreshModes(); showPicker(true); }
         setState("connecting…");
-        sayYesFirst = true;   // (Air 2026-12-08) no beep while connecting: she says "Yes" when she can really hear
+        beep();
         AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
         try { am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK); } catch (Throwable ignored) { }
         modelIdx = 0;
