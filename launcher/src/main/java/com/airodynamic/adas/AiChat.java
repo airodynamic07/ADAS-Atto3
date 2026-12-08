@@ -79,7 +79,6 @@ public final class AiChat extends Service {
         super.onCreate();
         prefs = new Prefs(this);
         control = new CarControl(this);
-        try { yesTts = new android.speech.tts.TextToSpeech(this, st -> yesTtsOk = st == android.speech.tts.TextToSpeech.SUCCESS); } catch (Throwable ignored) { }
         alive = true;
         // (Air 2026-11-28: Engine Sound silent) the music volume was left turned down when the launcher closed mid-chat: put it back
         try {
@@ -160,25 +159,33 @@ public final class AiChat extends Service {
     }
     private boolean silentStart;   // listening again after an answer: no beep
     private volatile boolean sayYesFirst;
-    private android.speech.tts.TextToSpeech yesTts;
-    private volatile boolean yesTtsOk;
-    /** say "Yes", then go on (the listening starts after it, so her own "Yes" isn't heard as your words) */
+    /** what to do once her "Yes" has been said */
+    private volatile Runnable yesThen;
+    /** (Air 2026-12-08: "not the car's voice") she says "Yes" herself, in her own voice, once connected; the listening
+     *  starts when her "Yes" has left the speakers, so it isn't heard as your words */
     private void sayYes(Runnable then) {
-        final boolean[] done = {false};
-        final Runnable go = () -> { if (done[0]) return; done[0] = true; if (chatting) { silentStart = true; then.run(); } };
-        if (yesTts == null || !yesTtsOk) { beep(); main.postDelayed(go, 200); return; }
+        WebSocket s = ws;
+        yesThen = then;
         try {
-            yesTts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-                @Override public void onStart(String id) { }
-                @Override public void onDone(String id) { main.postDelayed(go, 150); }
-                @Override public void onError(String id) { main.post(go); }
-            });
-            android.os.Bundle b = new android.os.Bundle();
-            b.putInt(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
-            yesTts.setLanguage(java.util.Locale.US);
-            if (yesTts.speak("Yes", android.speech.tts.TextToSpeech.QUEUE_FLUSH, b, "natee-yes") != android.speech.tts.TextToSpeech.SUCCESS) { beep(); main.postDelayed(go, 200); return; }
-            main.postDelayed(go, 2000);   // never stuck if the speech engine doesn't report back
-        } catch (Throwable e) { beep(); main.postDelayed(go, 200); }
+            if (s == null) throw new IllegalStateException();
+            s.send(new JSONObject().put("clientContent", new JSONObject().put("turns", new JSONArray().put(new JSONObject()
+                    .put("role", "user").put("parts", new JSONArray().put(new JSONObject().put("text",
+                            "[The driver just called you. Answer with exactly one word: \"Yes\". Nothing else, no question.]")))))
+                    .put("turnComplete", true)).toString());
+        } catch (Throwable e) { yesThen = null; beep(); main.postDelayed(() -> { if (chatting) { silentStart = true; then.run(); } }, 200); return; }
+        main.postDelayed(yesGiveUp, 5000);   // no answer from Google: a beep and listen anyway
+    }
+    private final Runnable yesGiveUp = () -> { if (yesThen != null) { beep(); runYes(); } };
+    private void waitYesVoice() {
+        if (yesThen == null) return;
+        if (playQ.isEmpty() && !speaking) main.postDelayed(this::runYes, 400);
+        else main.postDelayed(this::waitYesVoice, 100);
+    }
+    private void runYes() {
+        main.removeCallbacks(yesGiveUp);
+        Runnable then = yesThen;
+        yesThen = null;
+        if (then != null && chatting) { silentStart = true; then.run(); }
     }
 
     private void pressMic() {
@@ -228,7 +235,11 @@ public final class AiChat extends Service {
         if (!ready) { pendingTalk = true; return; }
         // (Air 2026-12-08: "the first word gets missed when I talk before she's connected") the first turn of a chat
         // starts with her saying "Yes": that means she is connected and listening from then on
-        if (sayYesFirst) { sayYesFirst = false; sayYes(this::startTalk); return; }
+        if (sayYesFirst) {
+            sayYesFirst = false;
+            if (!"translate".equals(sessionKind)) { sayYes(this::startTalk); return; }
+            beep(); silentStart = true;   // translate: the interpreter would translate the "Yes" request, a beep instead
+        }
         playQ.clear();                     // talking over Gemini stops its answer
         heard = false; activityOpen = false; lastVoiceAt = 0;
         talking = true;
@@ -407,7 +418,6 @@ public final class AiChat extends Service {
 
     @Override public void onDestroy() {
         alive = false;
-        try { if (yesTts != null) yesTts.shutdown(); } catch (Throwable ignored) { }
         try { unregisterReceiver(wokeUp); } catch (Throwable ignored) { }
         hideArm();
         wakeState = "off"; micLevel = -1;
@@ -800,6 +810,7 @@ public final class AiChat extends Service {
             if (sc.optBoolean("interrupted")) { playQ.clear(); modelTurnOpen = false; }
             if (sc.optBoolean("turnComplete")) modelTurnOpen = false;
             if (sc.optBoolean("turnComplete") && dropReply) { dropReply = false; return; }
+            if (sc.optBoolean("turnComplete") && yesThen != null) { main.post(() -> { awaitingAnswer = false; gem.setLength(0); newTurn = true; waitYesVoice(); }); return; }
             if (sc.optBoolean("turnComplete")) main.post(() -> { awaitingAnswer = false; remember(you.toString(), gem.toString()); lastAnswer = gem.toString(); newTurn = true; lastActive = System.currentTimeMillis(); if (playQ.isEmpty() && !speaking) answerDone(); });
         } catch (Exception ignored) { }
     }
@@ -1054,6 +1065,7 @@ public final class AiChat extends Service {
     }
 
     private void endChat() {
+        yesThen = null; main.removeCallbacks(yesGiveUp);
         if (!chatting) return;
         chatting = false; ready = false; speaking = false; talking = false; activityOpen = false; pendingTalk = false; autoEnd = false; awaitingAnswer = false; modelTurnOpen = false;
         duckOff();
@@ -1249,7 +1261,7 @@ public final class AiChat extends Service {
             return;
         }
         if ("translate".equals(sessionKind)) { if (!talking) look(C_ANSWER, pairText() + " · press the wheel mic, talk, press again"); return; }
-        if ("listen".equals(sessionKind) && !talking && !speaking && playQ.isEmpty()) listenTurn();
+        if ("listen".equals(sessionKind) && !talking && !speaking && playQ.isEmpty() && yesThen == null) listenTurn();
     }
     private boolean askPair;
 
