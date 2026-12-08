@@ -599,6 +599,49 @@ public final class AiChat extends Service {
     private boolean newTurn = true;
     private AudioManager.OnAudioFocusChangeListener focus = f -> { };
 
+    // ---- (Air 2026-12-08: "record and send after I call her") the microphone starts the moment she is called; what is
+    // said while she is still connecting is kept and sent first, so the first words are never lost
+    private volatile java.util.ArrayDeque<String> earlyAudio;
+    private volatile boolean earlyVoiced;
+    private volatile Mic earlyMic;
+    private volatile Thread earlyThread;
+    private void startEarlyMic() {
+        earlyAudio = null; earlyVoiced = false;
+        final java.util.ArrayDeque<String> buf = new java.util.ArrayDeque<>();
+        earlyThread = new Thread(() -> {
+            Mic m = null;
+            for (int i = 0; i < 10 && m == null && chatting && !ready; i++) { m = Mic.open(true); if (m == null) sleep(100); }
+            if (m == null) return;
+            short[] b = new short[1600];
+            int voiced = 0; boolean any = false;
+            while (chatting && !ready && buf.size() < 200) {   // up to 20 s
+                int n = m.read16k(b);
+                if (n <= 0) continue;
+                long sum = 0; for (int k = 0; k < n; k++) sum += Math.abs(b[k]);
+                int lv = (int) Math.min(100, sum / n * 100 / 3000);
+                voiced = lv > 12 ? voiced + 1 : 0;
+                if (voiced >= 3) any = true;
+                byte[] out = new byte[n * 2];
+                for (int k = 0; k < n; k++) { out[2 * k] = (byte) b[k]; out[2 * k + 1] = (byte) (b[k] >> 8); }
+                buf.addLast("{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\""
+                        + Base64.encodeToString(out, Base64.NO_WRAP) + "\"}}}");
+            }
+            earlyVoiced = any;
+            earlyAudio = buf;
+            if (chatting) earlyMic = m; else m.close();   // the chat's own microphone carries on with it
+        }, "natee-early-mic");
+        earlyThread.start();
+    }
+    /** the microphone that was already recording while connecting (null if none) */
+    private Mic takeEarlyMic() {
+        Thread t = earlyThread;
+        if (t != null) try { t.join(1500); } catch (InterruptedException ignored) { }
+        earlyThread = null;
+        Mic m = earlyMic;
+        earlyMic = null;
+        return m;
+    }
+
     private void startChat() {
         if (chatting || !alive) return;
         String key = prefs.aiKey();
@@ -619,6 +662,7 @@ public final class AiChat extends Service {
         if ("translate".equals(prefs.aiMode()) && pair() == null) { picking = true; askPair = true; pendingTalk = false; refreshModes(); showPicker(true); }
         setState("connecting…");
         beep();
+        startEarlyMic();
         AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
         try { am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK); } catch (Throwable ignored) { }
         modelIdx = 0;
@@ -952,7 +996,8 @@ public final class AiChat extends Service {
         micThread = new Thread(() -> {
             Mic mic = null;
             try {
-                mic = Mic.open(true);
+                mic = takeEarlyMic();
+                if (mic == null) mic = Mic.open(true);
                 if (mic == null) { main.post(() -> setState("microphone busy (" + Mic.lastError + ")")); return; }
                 try { if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) android.media.audiofx.AcousticEchoCanceler.create(mic.rec.getAudioSessionId()).setEnabled(true); } catch (Throwable ignored) { }
                 short[] b = new short[1600];   // 0.1 s at 16 kHz
@@ -995,6 +1040,21 @@ public final class AiChat extends Service {
                                 });
                             }
                         } catch (Throwable ignored) { }
+                    }
+                    // (Air 2026-12-08) what was said while she was still connecting goes first, then the live voice
+                    java.util.ArrayDeque<String> early = earlyAudio;
+                    if (early != null && talking && s != null && !activityOpen) {
+                        earlyAudio = null;
+                        if (earlyVoiced) {
+                            wakeTurn = false; wordsThisTurn = false;
+                            activityOpen = true; heard = true; openedAt = System.currentTimeMillis();
+                            if (manual) s.send("{\"realtimeInput\":{\"activityStart\":{}}}");
+                            for (String m : early) s.send(m);
+                            s.send(msg);
+                            lastVoiceAt = System.currentTimeMillis();
+                            main.post(() -> { if (talking) look(C_HEAR, (byPress ? "I hear you · press the mic when you've finished" : "I hear you · pause when you've finished")); });
+                            continue;
+                        }
                     }
                     if (!talking || s == null) { pre.clear(); continue; }
                     if (!activityOpen) {
@@ -1100,6 +1160,8 @@ public final class AiChat extends Service {
     }
 
     private void endChat() {
+        earlyAudio = null;
+        { Mic em = earlyMic; earlyMic = null; if (em != null) try { em.close(); } catch (Throwable ignored) { } }
         yesThen = null; main.removeCallbacks(yesGiveUp);
         if (!chatting) return;
         chatting = false; ready = false; speaking = false; talking = false; activityOpen = false; pendingTalk = false; autoEnd = false; awaitingAnswer = false; modelTurnOpen = false;
