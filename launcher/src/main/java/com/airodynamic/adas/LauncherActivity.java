@@ -260,27 +260,38 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
     private static int pinnedStack(String list) {
         int best = -1;
         for (String part : list.split("Stack id=")) {
-            if (!part.contains("mWindowingMode=pinned")) continue;
-            try { best = Integer.parseInt(part.substring(0, part.indexOf(' ')).trim()); } catch (Exception ignored) { }
+            String low = part.toLowerCase(java.util.Locale.US).replace("displaywindowingmode", "dwm");
+            if (!(low.contains("windowingmode=pinned") || low.contains("mode=pinned") || low.contains("pinned"))) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*(\\d+)").matcher(part);
+            if (m.find()) best = Integer.parseInt(m.group(1));
         }
         return best;
     }
+    private void pipSay(String t) { runOnUiThread(() -> android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show()); }
     /** big = over Info + Engine; small = a third of that, top right of it. byVoice: also when it was done already */
     void pipResize(boolean big, boolean byVoice) {
         final int[] a = ghostArea();
         if (a == null) return;
         new Thread(() -> {
             try {
-                int id = pinnedStack(Updater.adbShell(this, "am stack list"));
-                if (id < 0 || (!byVoice && id == pipDoneFor)) return;
+                String list = Updater.adbShell(this, "am stack list");
+                int id = pinnedStack(list);
+                if (id < 0) { if (byVoice) pipSay("Video window: no small (picture-in-picture) window found"); return; }
+                if (!byVoice && id == pipDoneFor) return;
                 pipDoneFor = id;
                 int l, t, r, b;
                 if (big) { l = a[0]; t = a[1]; r = a[0] + a[2]; b = a[1] + a[3]; }
                 else { int w = a[2] * 2 / 5, h = w * 9 / 16; r = a[0] + a[2]; l = r - w; t = a[1]; b = t + h; }
-                Updater.adbShell(this, "am stack resize " + id + " " + l + "," + t + "," + r + "," + b);
-                if (big && engineHost != null && engineHost.ghostOpen())
+                String rect = l + "," + t + "," + r + "," + b;
+                // two ways: the plain resize, then the animated one (the car may take one and not the other)
+                String out = Updater.adbShell(this, "am stack resize " + id + " " + rect + " 2>&1; sleep 1; am stack info " + id + " 2>&1 | head -2");
+                if (!out.contains("[" + l + "," + t + "]")) out += "\n" + Updater.adbShell(this, "am stack resize-animated " + id + " " + rect + " 2>&1; sleep 1; am stack info " + id + " 2>&1 | head -2");
+                boolean ok = out.contains("[" + l + "," + t + "]");
+                pipSay("Video window " + (ok ? "made " + (big ? "big" : "small") : "not changed (the car refused): " + out.replaceAll("\\s+", " ").trim()
+                        .substring(0, Math.min(160, out.replaceAll("\\s+", " ").trim().length()))));
+                if (ok && big && engineHost != null && engineHost.ghostOpen())
                     sendBroadcast(new Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true));
-            } catch (Throwable ignored) { }
+            } catch (Throwable e) { pipSay("Video window: couldn't reach the car's ADB (" + e.getClass().getSimpleName() + ")"); }
         }, "natee-pip").start();
     }
 
