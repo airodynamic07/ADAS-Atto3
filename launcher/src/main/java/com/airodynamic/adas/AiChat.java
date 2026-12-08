@@ -79,6 +79,7 @@ public final class AiChat extends Service {
         super.onCreate();
         prefs = new Prefs(this);
         control = new CarControl(this);
+        try { yesTts = new android.speech.tts.TextToSpeech(this, st -> yesTtsOk = st == android.speech.tts.TextToSpeech.SUCCESS); } catch (Throwable ignored) { }
         alive = true;
         // (Air 2026-11-28: Engine Sound silent) the music volume was left turned down when the launcher closed mid-chat: put it back
         try {
@@ -158,6 +159,27 @@ public final class AiChat extends Service {
                 : "waiting · say \"" + prefs.wakeWord() + "\" or press the mic · ✕ or \"ปิดระบบ\" closes");
     }
     private boolean silentStart;   // listening again after an answer: no beep
+    private volatile boolean sayYesFirst;
+    private android.speech.tts.TextToSpeech yesTts;
+    private volatile boolean yesTtsOk;
+    /** say "Yes", then go on (the listening starts after it, so her own "Yes" isn't heard as your words) */
+    private void sayYes(Runnable then) {
+        final boolean[] done = {false};
+        final Runnable go = () -> { if (done[0]) return; done[0] = true; if (chatting) { silentStart = true; then.run(); } };
+        if (yesTts == null || !yesTtsOk) { beep(); main.postDelayed(go, 200); return; }
+        try {
+            yesTts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { main.postDelayed(go, 150); }
+                @Override public void onError(String id) { main.post(go); }
+            });
+            android.os.Bundle b = new android.os.Bundle();
+            b.putInt(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+            yesTts.setLanguage(java.util.Locale.US);
+            if (yesTts.speak("Yes", android.speech.tts.TextToSpeech.QUEUE_FLUSH, b, "natee-yes") != android.speech.tts.TextToSpeech.SUCCESS) { beep(); main.postDelayed(go, 200); return; }
+            main.postDelayed(go, 2000);   // never stuck if the speech engine doesn't report back
+        } catch (Throwable e) { beep(); main.postDelayed(go, 200); }
+    }
 
     private void pressMic() {
         wakeTurn = false;
@@ -204,6 +226,9 @@ public final class AiChat extends Service {
         main.removeCallbacks(hideLater);
         main.removeCallbacks(noAnswer);
         if (!ready) { pendingTalk = true; return; }
+        // (Air 2026-12-08: "the first word gets missed when I talk before she's connected") the first turn of a chat
+        // starts with her saying "Yes": that means she is connected and listening from then on
+        if (sayYesFirst) { sayYesFirst = false; sayYes(this::startTalk); return; }
         playQ.clear();                     // talking over Gemini stops its answer
         heard = false; activityOpen = false; lastVoiceAt = 0;
         talking = true;
@@ -382,6 +407,7 @@ public final class AiChat extends Service {
 
     @Override public void onDestroy() {
         alive = false;
+        try { if (yesTts != null) yesTts.shutdown(); } catch (Throwable ignored) { }
         try { unregisterReceiver(wokeUp); } catch (Throwable ignored) { }
         hideArm();
         wakeState = "off"; micLevel = -1;
@@ -553,7 +579,7 @@ public final class AiChat extends Service {
         // translate remembered but no languages yet: she asks for them first
         if ("translate".equals(prefs.aiMode()) && pair() == null) { picking = true; askPair = true; pendingTalk = false; refreshModes(); showPicker(true); }
         setState("connecting…");
-        beep();
+        sayYesFirst = true;   // (Air 2026-12-08) no beep while connecting: she says "Yes" when she can really hear
         AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
         try { am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK); } catch (Throwable ignored) { }
         modelIdx = 0;
