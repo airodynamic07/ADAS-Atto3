@@ -231,8 +231,57 @@ public class GhostActivity extends Activity {
         if (!isFinishing() && gecko != null) {
             if (mini == null) mini = new GhostMini(this);
             mini.show();
-            gecko.load("javascript:window.__nateeHide&&window.__nateeHide(true);window.__nateeMini=true;void 0");
+            // (Air 2026-12-08 idea) Ghost Race stays on screen in a tiny see-through window over every app: the page
+            // keeps running as if shown (its own GPS, ETA, turns), so nothing has to be handed over afterwards.
+            // If that can't be done, the old way: the page is set aside and the GPS is kept for it.
+            boolean kept = keepOnTop(true);
+            gecko.load("javascript:" + (kept ? "" : "window.__nateeHide&&window.__nateeHide(true);") + "window.__nateeMini=true;void 0");
             startFeed();
+        }
+    }
+    private FrameLayout keepBox;
+    /** move the page into a tiny window over other apps (on) or back into Ghost Race's own window (off) */
+    private boolean keepOnTop(boolean on) {
+        if (gecko == null) return false;
+        android.view.View v = gecko.view();
+        WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        try {
+            if (on) {
+                if (keepBox != null) return true;
+                if (!AiChat.overlayAllowed(this)) return false;
+                @SuppressWarnings("deprecation") int type = WindowManager.LayoutParams.TYPE_PHONE;
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(Ui.dp(this, 4), Ui.dp(this, 4), type,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        android.graphics.PixelFormat.TRANSLUCENT);
+                lp.gravity = Gravity.TOP | Gravity.START;
+                lp.x = 0; lp.y = 0;
+                lp.alpha = 0.02f;
+                FrameLayout box = new FrameLayout(this);
+                if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v);
+                box.addView(v, new FrameLayout.LayoutParams(-1, -1));
+                wm.addView(box, lp);
+                keepBox = box;
+                gecko.keepActive();
+                return true;
+            } else {
+                if (keepBox == null) return false;
+                FrameLayout box = keepBox;
+                keepBox = null;
+                box.removeView(v);
+                try { wm.removeView(box); } catch (Throwable ignored) { }
+                if (v.getParent() == null) frame.addView(v, 0, new FrameLayout.LayoutParams(-1, -1));
+                gecko.keepActive();
+                return true;
+            }
+        } catch (Throwable e) {
+            // something went wrong: make sure the page is back in Ghost Race's own window
+            try {
+                if (keepBox != null) { keepBox.removeView(v); wm.removeView(keepBox); }
+            } catch (Throwable ignored) { }
+            keepBox = null;
+            try { if (v.getParent() == null) frame.addView(v, 0, new FrameLayout.LayoutParams(-1, -1)); } catch (Throwable ignored) { }
+            return false;
         }
     }
     private boolean shownNow = true, nativeOn;
@@ -270,6 +319,7 @@ public class GhostActivity extends Activity {
         super.onStart();
         shownNow = true;
         if (gecko == null) return;
+        keepOnTop(false);
         if (mini != null) {
             mini.hide();
             sendFixes(mini.drain());
@@ -439,6 +489,7 @@ public class GhostActivity extends Activity {
 
     @Override protected void onDestroy() {
         feed.removeCallbacksAndMessages(null);
+        keepOnTop(false);
         if (mini != null) { mini.hide(); mini.stopGps(); }
         GhostKeep.stop(this);
         tellSlot(-1);
