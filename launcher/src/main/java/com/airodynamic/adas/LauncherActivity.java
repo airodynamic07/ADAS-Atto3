@@ -252,7 +252,16 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
     // ---- (Air 2026-12-08) Netflix / YouTube's own small "picture-in-picture" window: made big over the Info + Engine
     // windows (where big Ghost Race sits), Ghost Race on the right. Through the car's ADB; Android may refuse it.
     static final String ACTION_PIP = "com.airodynamic.adas.PIP_SIZE";
-    private int pipDoneFor = -1;
+    private int[] pipAskedSmall;
+    /** the window's bounds {l, t, r, b} from "am stack list" */
+    private static int[] pipBounds(String list, int id) {
+        for (String part : list.split("Stack id=")) {
+            if (!part.startsWith(id + " ")) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("bounds=\\[(-?\\d+),(-?\\d+)\\]\\[(-?\\d+),(-?\\d+)\\]").matcher(part);
+            if (m.find()) return new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4))};
+        }
+        return null;
+    }
     private final BroadcastReceiver pipRx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { pipResize(i.getBooleanExtra("big", true), true); }
     };
@@ -277,8 +286,13 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
                 String list = Updater.adbShell(this, "am stack list");
                 int id = pinnedStack(list);
                 if (id < 0) { if (byVoice) pipSay("Video window: no small (picture-in-picture) window found"); return; }
-                if (!byVoice && id == pipDoneFor) return;
-                pipDoneFor = id;
+                // (Air 2026-12-08: "it worked once, then not again") Android reuses the same window each time, so it is
+                // judged by its real size: small = made big (unless you asked for small by voice and it is still that size)
+                int[] now = pipBounds(list, id);
+                if (!byVoice) {
+                    if (now != null && now[2] - now[0] >= a[2] * 8 / 10) return;   // already big
+                    if (now != null && java.util.Arrays.equals(now, pipAskedSmall)) return;   // you asked for it small
+                }
                 int l, t, r, b;
                 if (big) { l = a[0]; t = a[1]; r = a[0] + a[2]; b = a[1] + a[3]; }
                 else { int w = a[2] * 2 / 5, h = w * 9 / 16; r = a[0] + a[2]; l = r - w; t = a[1]; b = t + h; }
@@ -287,6 +301,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
                 String out = Updater.adbShell(this, "am stack resize " + id + " " + rect + " 2>&1; sleep 1; am stack info " + id + " 2>&1 | head -2");
                 if (!out.contains("[" + l + "," + t + "]")) out += "\n" + Updater.adbShell(this, "am stack resize-animated " + id + " " + rect + " 2>&1; sleep 1; am stack info " + id + " 2>&1 | head -2");
                 boolean ok = out.contains("[" + l + "," + t + "]");
+                pipAskedSmall = !big && ok ? new int[]{l, t, r, b} : null;
                 pipSay("Video window " + (ok ? "made " + (big ? "big" : "small") : "not changed (the car refused): " + out.replaceAll("\\s+", " ").trim()
                         .substring(0, Math.min(160, out.replaceAll("\\s+", " ").trim().length()))));
                 if (ok && big && engineHost != null && engineHost.ghostOpen())
