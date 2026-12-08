@@ -282,7 +282,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
                 int l, t, r, b;
                 if (big) { l = a[0]; t = a[1]; r = a[0] + a[2]; b = a[1] + a[3]; }
                 else { int w = a[2] * 2 / 5, h = w * 9 / 16; r = a[0] + a[2]; l = r - w; t = a[1]; b = t + h; }
-                String rect = l + "," + t + "," + r + "," + b;
+                String rect = l + " " + t + " " + r + " " + b;   // this car's Android wants 4 numbers, not "l,t,r,b"
                 // two ways: the plain resize, then the animated one (the car may take one and not the other)
                 String out = Updater.adbShell(this, "am stack resize " + id + " " + rect + " 2>&1; sleep 1; am stack info " + id + " 2>&1 | head -2");
                 if (!out.contains("[" + l + "," + t + "]")) out += "\n" + Updater.adbShell(this, "am stack resize-animated " + id + " " + rect + " 2>&1; sleep 1; am stack info " + id + " 2>&1 | head -2");
