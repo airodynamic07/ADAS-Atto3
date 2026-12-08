@@ -43,10 +43,8 @@ final class GhostMini {
             if (lastLoc != null && l.getAccuracy() < 50) { float d = lastLoc.distanceTo(l); if (d < 200) movedM += d; }
             lastLoc = l;
             lastFixAt = android.os.SystemClock.elapsedRealtime();
-            // the time on the phone's clock (as the page's own fixes), not the satellites' clock: the head unit's
-            // clock can be off, and fixes that look older than the last one are thrown away by the page
-            long epoch = System.currentTimeMillis();
-            try { epoch -= (android.os.SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) / 1000000L; } catch (Throwable ignored) { }
+            // the fix's own time, the same clock the page's own (browser) fixes use, so the order always holds
+            long epoch = l.getTime();
             synchronized (fixes) {
                 if (fixes.size() > 20000) fixes.remove(0);
                 fixes.add(new double[]{epoch, l.getLatitude(), l.getLongitude(), l.hasSpeed() ? l.getSpeed() : -1, l.hasBearing() ? l.getBearing() : -1, l.hasAccuracy() ? l.getAccuracy() : 20});

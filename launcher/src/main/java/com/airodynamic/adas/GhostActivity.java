@@ -249,21 +249,11 @@ public class GhostActivity extends Activity {
     private final android.os.Handler feed = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable feedTick = new Runnable() { @Override public void run() {
         if (mini == null || gecko == null) return;
-        // (2026-12-07) hidden: the page is asleep and points sent to it got lost (the straight line came back):
-        // they are kept and handed over all together when Ghost Race shows again (onStart)
-        if (!shownNow) { feed.postDelayed(this, 5000); return; }
-        java.util.List<double[]> fx = mini.drain();
-        boolean fresh = android.os.SystemClock.elapsedRealtime() - mini.lastFixAt < 8000 && mini.lastFixAt > 0;
-        if (!fx.isEmpty()) {
-            // the car's GPS is coming: the browser's own fixes are set aside so the two never fight over the order
-            nativeOn = true;   // said every time: the page may have (re)loaded since
-            gecko.load("javascript:window.__nateeHide&&window.__nateeHide(true);void 0");
-            sendFixes(fx);
-        } else if (nativeOn && !fresh && shownNow) {
-            // no car GPS for 8 s: the browser's own location takes over until it comes back
-            nativeOn = false; gecko.load("javascript:window.__nateeHide&&window.__nateeHide(false);void 0");
-        }
-        feed.postDelayed(this, shownNow ? 1000 : 5000);
+        // (2026-12-08: black map, 1 frame/s) a "javascript:" message to the page every second stopped the map's
+        // downloads: nothing is sent while Ghost Race is on screen (it uses its own GPS then). Hidden, the points
+        // are kept and handed over all together when it shows again (onStart).
+        if (shownNow) mini.drain();   // on screen: not needed, keep the store small
+        feed.postDelayed(this, 5000);
     } };
     private void sendFixes(java.util.List<double[]> fx) {
         StringBuilder b = new StringBuilder();
@@ -283,7 +273,7 @@ public class GhostActivity extends Activity {
         if (mini != null) {
             mini.hide();
             sendFixes(mini.drain());
-            gecko.load("javascript:window.__nateeHide&&window.__nateeHide(" + nativeOn + ");window.__nateeMini=false;void 0");
+            gecko.load("javascript:window.__nateeHide&&window.__nateeHide(false);window.__nateeMini=false;void 0");
         }
         startFeed();
     }
