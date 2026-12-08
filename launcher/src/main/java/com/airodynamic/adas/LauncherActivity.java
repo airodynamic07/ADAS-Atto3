@@ -515,7 +515,10 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         // Ghost Race keeps running in its own window (it only ends with its ■ Stop): show it again on top
         if (engineHost != null) { engineHost.setForeground(true); if (!settingsOpen) getWindow().getDecorView().post(engineHost::reshowGhost); }
         // a video app just went into its small picture-in-picture window: make it big over Info + Engine (once per window)
-        getWindow().getDecorView().postDelayed(() -> { if (resumed && prefs.pipBig()) pipResize(true, false); }, 1500);
+        // (Air 2026-12-08: "it works when Ghost Race is not open") Ghost Race comes back on top right away, so the
+        // launcher is no longer "in front" a moment later: it still counts when Ghost Race is showing over it
+        for (int ms : new int[]{1500, 4000})
+            getWindow().getDecorView().postDelayed(() -> { if ((resumed || engineHost().ghostInWindow()) && prefs.pipBig()) pipResize(true, false); }, ms);
         resumed = true;
         CarData.get(this).addListener(this);
         turnCam.setAllowed(true);
