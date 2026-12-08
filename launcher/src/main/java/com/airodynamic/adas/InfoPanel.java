@@ -257,6 +257,11 @@ public final class InfoPanel implements Panel {
     // ---- the song's video over the Now playing card (user, 2026-11-13)
     private boolean pausedForVideo, videoOpen;
     static final String ACTION_VIDEO_CLOSE = "com.airodynamic.adas.VIDEO_CLOSE";
+    /** (Air 2026-12-08: "opening a video closes Ghost Race") the video's window pushed Ghost Race behind the
+     *  launcher: bring it back on top, on the right, out of the video's way */
+    private void ghostBackSoon() {
+        if (c instanceof LauncherActivity) main.postDelayed(((LauncherActivity) c)::ghostBack, 800);
+    }
     /** voice "open the song video" (2026-12-06) */
     void openVideoVoice() { openVideo(); }
     /** (test, 2026-12-06) Netflix's website in the video window, big */
@@ -273,6 +278,7 @@ public final class InfoPanel implements Panel {
         String t = th == Theme.RED ? "red" : th == Theme.WHITE ? "white" : "blue";
         int[] bb = MusicCard.bigArea != null ? MusicCard.bigArea.get() : null;
         VideoActivity.open((android.app.Activity) c, l[0], l[1], sw, sh, "", t, bb, true, "https://www.netflix.com/browse");
+        ghostBackSoon();
     }
     /** the song video went big / small: the music box goes with it, so ✕ leaves the same size (2026-12-06) */
     void musicBig(boolean b) { music.setBig(b); }
@@ -296,6 +302,7 @@ public final class InfoPanel implements Panel {
         boolean big = prefs.sp().getBoolean("videoOpenBig", false) || music.isBig();
         prefs.sp().edit().putBoolean("videoOpenBig", false).apply();
         VideoActivity.open((android.app.Activity) c, l[0], l[1], sw, sh, q, t, bb, big);
+        ghostBackSoon();
     }
 
     @Override public void setActive(boolean a) {

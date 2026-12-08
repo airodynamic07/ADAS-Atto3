@@ -247,6 +247,13 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         SettingsDialog.show(this, theme, prefs, this);
     }
 
+    /** Ghost Race back on top after the song video opened, moved to the right (2026-12-08) */
+    void ghostBack() {
+        if (engineHost == null || !engineHost.ghostOpen()) return;
+        try { sendBroadcast(new Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true)); } catch (Throwable ignored) { }
+        engineHost.reshowGhost();
+    }
+
     @Override public void settingsClosed() {
         if (!settingsOpen) return;
         settingsOpen = false;
