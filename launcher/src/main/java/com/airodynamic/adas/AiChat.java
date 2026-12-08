@@ -268,7 +268,9 @@ public final class AiChat extends Service {
         if (!ready) { pendingTalk = true; return; }
         // (Air 2026-12-08: "the first word gets missed when I talk before she's connected") the first turn of a chat
         // starts with her saying "Yes": that means she is connected and listening from then on
-        if (sayYesFirst) {
+        // "Yes" in her voice replaces the "talk now" beep (Air 2026-12-08): at the start of a chat and when the mic is
+        // pressed again; listening again by itself after an answer stays silent
+        if (sayYesFirst || !silentStart) {
             sayYesFirst = false;
             if (!"translate".equals(sessionKind)) { sayYes(this::startTalk); return; }
             beep(); silentStart = true;   // translate: the interpreter would translate the "Yes" request, a beep instead
