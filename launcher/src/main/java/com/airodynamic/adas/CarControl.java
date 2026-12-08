@@ -109,7 +109,7 @@ final class CarControl {
                 props("destination", "string", "where to go, e.g. home, Central World, a full address")));
         f.put(fn("music_box", "The launcher's music box (Now playing with lyrics): big (maximize / full screen: the size of big Ghost Race) or small (minimize back).",
                 props("action", "string", "big or small")));
-        f.put(fn("song_video", "The song video window on the launcher's Now playing box (🎬): open (the playing song's video), big (maximize: the size of big Ghost Race), small (minimize back over the music box) or close. netflix = open Netflix's website inside this window (a test; use it when asked for Netflix in the window / on the launcher screen, not for the Netflix app).",
+        f.put(fn("song_video", "The song video window on the launcher's Now playing box (🎬): open (the playing song's video), big (maximize: the size of big Ghost Race), small (minimize back over the music box) or close. big / small also work for Netflix's or YouTube's own small picture-in-picture window when no song video is open. netflix = open Netflix's website inside this window (a test; use it when asked for Netflix in the window / on the launcher screen, not for the Netflix app).",
                 props("action", "string", "open, big, small, close or netflix")));
         f.put(fn("youtube_video", "Search and open a YouTube video. Always call it when asked; the app itself decides if it may open.",
                 props("query", "string", "what to search for, e.g. Radiohead Creep live")));
@@ -745,6 +745,10 @@ final class CarControl {
         }
         boolean big = act.startsWith("big") || act.startsWith("max") || act.startsWith("full") || act.contains("enlarge") || act.contains("ใหญ่");
         boolean small = act.startsWith("small") || act.startsWith("min") || act.contains("เล็ก");
+        if ((big || small) && !open) {   // no song video: a Netflix / YouTube picture-in-picture window, if there is one
+            c.sendBroadcast(new android.content.Intent(LauncherActivity.ACTION_PIP).setPackage(c.getPackageName()).putExtra("big", big));
+            return res(true, big ? "making the video window big" : "making the video window small");
+        }
         if ((big || small) && open) {
             c.sendBroadcast(new android.content.Intent(VideoActivity.ACTION_SIZE).setPackage(c.getPackageName()).putExtra("big", big));
             return res(true, big ? "song video made big" : "song video made small");

@@ -17,6 +17,9 @@ public final class Prefs {
 
     public Prefs(Context c) { p = c.getSharedPreferences("adas_launcher", Context.MODE_PRIVATE); }
     public android.content.SharedPreferences sp() { return p; }
+    /** (2026-12-08) Netflix / YouTube picture-in-picture made big over Info + Engine by itself */
+    public boolean pipBig() { return p.getBoolean("pipBig", true); }
+    public void setPipBig(boolean on) { p.edit().putBoolean("pipBig", on).apply(); }
 
     public Theme theme() {
         try { return Theme.valueOf(p.getString("theme", Theme.BLUE.name())); } catch (Exception e) { return Theme.BLUE; }

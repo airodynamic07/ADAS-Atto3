@@ -106,6 +106,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         // and a small Ghost Race map moves to the right place out of its way
         registerReceiver(ghostSlotRx, new IntentFilter(GhostActivity.ACTION_SLOT));
         registerReceiver(videoSizedRx, new IntentFilter(VideoActivity.ACTION_SIZED));
+        registerReceiver(pipRx, new IntentFilter(ACTION_PIP));
         registerReceiver(videoSizedRx, new IntentFilter(ACTION_MUSIC_BOX));   // voice: music box big / small (2026-12-06)
         MusicCard.bigArea = this::ghostArea;
         MusicCard.onBig = () -> { try { sendBroadcast(new android.content.Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true)); } catch (Throwable ignored) { } };
@@ -163,6 +164,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         try { unregisterReceiver(ghostStopped); } catch (Exception ignored) {}
         try { unregisterReceiver(ghostSlotRx); } catch (Exception ignored) {}
         try { unregisterReceiver(videoSizedRx); } catch (Exception ignored) {}
+        try { unregisterReceiver(pipRx); } catch (Exception ignored) {}
         if (turnCam != null) turnCam.release();
         super.onDestroy();
     }
@@ -245,6 +247,41 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
             sendBroadcast(new Intent(GhostActivity.ACTION_HIDE).setPackage(getPackageName()));
         }
         SettingsDialog.show(this, theme, prefs, this);
+    }
+
+    // ---- (Air 2026-12-08) Netflix / YouTube's own small "picture-in-picture" window: made big over the Info + Engine
+    // windows (where big Ghost Race sits), Ghost Race on the right. Through the car's ADB; Android may refuse it.
+    static final String ACTION_PIP = "com.airodynamic.adas.PIP_SIZE";
+    private int pipDoneFor = -1;
+    private final BroadcastReceiver pipRx = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { pipResize(i.getBooleanExtra("big", true), true); }
+    };
+    /** the picture-in-picture window's stack id from "am stack list" (-1 = none) */
+    private static int pinnedStack(String list) {
+        int best = -1;
+        for (String part : list.split("Stack id=")) {
+            if (!part.contains("mWindowingMode=pinned")) continue;
+            try { best = Integer.parseInt(part.substring(0, part.indexOf(' ')).trim()); } catch (Exception ignored) { }
+        }
+        return best;
+    }
+    /** big = over Info + Engine; small = a third of that, top right of it. byVoice: also when it was done already */
+    void pipResize(boolean big, boolean byVoice) {
+        final int[] a = ghostArea();
+        if (a == null) return;
+        new Thread(() -> {
+            try {
+                int id = pinnedStack(Updater.adbShell(this, "am stack list"));
+                if (id < 0 || (!byVoice && id == pipDoneFor)) return;
+                pipDoneFor = id;
+                int l, t, r, b;
+                if (big) { l = a[0]; t = a[1]; r = a[0] + a[2]; b = a[1] + a[3]; }
+                else { int w = a[2] * 2 / 5, h = w * 9 / 16; r = a[0] + a[2]; l = r - w; t = a[1]; b = t + h; }
+                Updater.adbShell(this, "am stack resize " + id + " " + l + "," + t + "," + r + "," + b);
+                if (big && engineHost != null && engineHost.ghostOpen())
+                    sendBroadcast(new Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true));
+            } catch (Throwable ignored) { }
+        }, "natee-pip").start();
     }
 
     /** Ghost Race back on top after the song video opened, moved to the right (2026-12-08) */
@@ -451,6 +488,8 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         super.onResume();
         // Ghost Race keeps running in its own window (it only ends with its ■ Stop): show it again on top
         if (engineHost != null) { engineHost.setForeground(true); if (!settingsOpen) getWindow().getDecorView().post(engineHost::reshowGhost); }
+        // a video app just went into its small picture-in-picture window: make it big over Info + Engine (once per window)
+        getWindow().getDecorView().postDelayed(() -> { if (resumed && prefs.pipBig()) pipResize(true, false); }, 1500);
         resumed = true;
         CarData.get(this).addListener(this);
         turnCam.setAllowed(true);
