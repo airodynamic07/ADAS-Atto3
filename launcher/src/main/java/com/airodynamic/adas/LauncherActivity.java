@@ -301,10 +301,11 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         runOnUiThread(() -> {
             if (engineHost != null && engineHost.ghostOpen())
                 try { sendBroadcast(new Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true)); } catch (Throwable ignored) { }
-            PipBar.show(this, a[0], a[1] + a[3] - barH, a[2], barH, pkg, theme);
+            // (Air 2026-12-09) the bar floats over the bottom of the video, hides after 5 s, a tap brings it back
+            PipBar.show(this, a[0] + Ui.dp(this, 8), a[1] + a[3] - barH - Ui.dp(this, 8), a[2] - Ui.dp(this, 16), barH, pkg, theme);
         });
     }
-    /** big = over Info + Engine (less the time bar under it); small = a third of that, top right of it.
+    /** big = over Info + Engine; small = a third of that, top right of it.
      *  byVoice: also when it was done already */
     void pipResize(boolean big, boolean byVoice) {
         final int[] a = ghostArea();
@@ -321,12 +322,12 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
                 // judged by its real size: small = made big (unless you asked for small by voice and it is still that size)
                 int[] now = pipBounds(list, id);
                 if (!byVoice) {
-                    // already big (and already leaving room for the time bar): just Ghost Race to the right + the bar
-                    if (now != null && now[2] - now[0] >= a[2] * 8 / 10 && now[3] <= a[1] + a[3] - barH + 4) { pipIsBig(a, barH, pkg); return; }
+                    // already big (the full box: the time bar floats over it): just Ghost Race to the right + the bar
+                    if (now != null && now[2] - now[0] >= a[2] * 8 / 10 && now[3] >= a[1] + a[3] - 4) { pipIsBig(a, barH, pkg); return; }
                     if (now != null && java.util.Arrays.equals(now, pipAskedSmall)) return;   // you asked for it small
                 }
                 int l, t, r, b;
-                if (big) { l = a[0]; t = a[1]; r = a[0] + a[2]; b = a[1] + a[3] - barH; }
+                if (big) { l = a[0]; t = a[1]; r = a[0] + a[2]; b = a[1] + a[3]; }   // as big as it goes (Air 2026-12-09)
                 else { int w = a[2] * 2 / 5, h = w * 9 / 16; r = a[0] + a[2]; l = r - w; t = a[1]; b = t + h; }
                 String rect = l + " " + t + " " + r + " " + b;   // this car's Android wants 4 numbers, not "l,t,r,b"
                 // two ways: the plain resize, then the animated one (the car may take one and not the other)

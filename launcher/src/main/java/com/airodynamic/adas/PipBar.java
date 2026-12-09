@@ -22,9 +22,9 @@ import java.util.Locale;
 
 /**
  * (Air 2026-12-09: "the time bar for Netflix on the launcher is missing") Netflix / YouTube's own small
- * picture-in-picture window has no time bar of its own, so when the launcher makes it big this bar sits just under
- * the video (the video is made that much shorter, so nothing is covered): ⏪ 10 s · ⏯ · 10 s ⏩, the time, and a
- * slider to drag. It reads and moves the video through the app's media controls (the same access as Now playing).
+ * picture-in-picture window has no time bar of its own, so when the launcher makes it big this bar floats over the
+ * bottom of the video: ⏪ 10 s · ⏯ · 10 s ⏩, the time, and a slider to drag. (Air 2026-12-09) the video fills the
+ * whole box; the bar hides after 5 s and a tap on the screen brings it back for 5 s. It reads and moves the video through the app's media controls (the same access as Now playing).
  * It goes by itself when the small window closes or is made small again.
  */
 final class PipBar {
@@ -42,6 +42,24 @@ final class PipBar {
     private boolean dragging;
     private long durMs;
     private int ticks;
+    static final long SHOW_MS = 5000;
+    private long hideAt;
+    /** a 1-pixel window that only hears that the screen was touched somewhere (it never takes the touch) */
+    private android.view.View watch;
+    private void wake() {
+        hideAt = SystemClock.uptimeMillis() + SHOW_MS;
+        vis(true);
+    }
+    /** show / hide the bar; hidden it lets every touch through to the video (no invisible box left behind) */
+    private void vis(boolean on) {
+        if (root == null || (root.getVisibility() == android.view.View.VISIBLE) == on) return;
+        root.setVisibility(on ? android.view.View.VISIBLE : android.view.View.INVISIBLE);
+        try {
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) root.getLayoutParams();
+            if (on) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; else lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            wm.updateViewLayout(root, lp);
+        } catch (Throwable ignored) { }
+    }
 
     private PipBar(Context c) {
         this.c = c.getApplicationContext();
@@ -94,6 +112,21 @@ final class PipBar {
             lp.gravity = Gravity.TOP | Gravity.START;
             lp.x = x; lp.y = y;
             try { wm.addView(root, lp); } catch (Throwable e) { root = null; return; }
+            // touching the bar keeps it up
+            root.setOnTouchListener((v, e) -> { wake(); return false; });
+            for (int k = 0; k < root.getChildCount(); k++) root.getChildAt(k).setOnTouchListener((v, e) -> { wake(); return false; });
+        }
+        if (watch == null) {
+            watch = new android.view.View(c);
+            watch.setOnTouchListener((v, e) -> { if (e.getAction() == android.view.MotionEvent.ACTION_OUTSIDE) h.post(this::wake); return false; });
+            @SuppressWarnings("deprecation") int type = WindowManager.LayoutParams.TYPE_PHONE;
+            WindowManager.LayoutParams wl = new WindowManager.LayoutParams(1, 1, type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            wl.gravity = Gravity.TOP | Gravity.START;
+            wl.x = 0; wl.y = 0;
+            try { wm.addView(watch, wl); } catch (Throwable e) { watch = null; }
         } else {
             try {
                 WindowManager.LayoutParams lp = (WindowManager.LayoutParams) root.getLayoutParams();
@@ -102,6 +135,7 @@ final class PipBar {
             } catch (Throwable ignored) { }
         }
         ticks = 0;
+        wake();
         h.removeCallbacks(tick);
         h.post(tick);
     }
@@ -109,6 +143,7 @@ final class PipBar {
     private void close() {
         h.removeCallbacks(tick);
         if (root != null) { try { wm.removeView(root); } catch (Throwable ignored) { } root = null; }
+        if (watch != null) { try { wm.removeView(watch); } catch (Throwable ignored) { } watch = null; }
     }
 
     private Button small(String s, android.view.View.OnClickListener l, Theme th) {
@@ -167,6 +202,8 @@ final class PipBar {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (root == null) return;
+            // hidden after 5 s (not while dragging); the 5 s check below goes on
+            if (!dragging && SystemClock.uptimeMillis() > hideAt ) vis(false);
             MediaController mc = controller();
             PlaybackState st = mc == null ? null : mc.getPlaybackState();
             MediaMetadata md = mc == null ? null : mc.getMetadata();
