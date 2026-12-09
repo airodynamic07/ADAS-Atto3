@@ -504,21 +504,22 @@ public class GhostActivity extends Activity {
         root.addView(bMoveR, mvr);
         // ● REC left of Ghost Race's ◎ / navigation pair, ▶ Play right of it (that pair is 44 px each, 12 px apart,
         // centred, 10 px from the bottom): tap = start / pause / resume, hold = stop (Air 2026-12-09)
+        // (Air 2026-12-09) closer to the centre, out of the way of ◀ ▶: 40 px each, 2 px from the pair
         bRec = Ui.chip(this, "●", false, th, v -> pressPage("drive", "tap"));
         bRec.setOnLongClickListener(v -> { pressPage("drive", "stop"); return true; });
         bRec.setPadding(0, 0, 0, 0);
         bRec.setTextSize(18);
-        FrameLayout.LayoutParams rcl = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        rcl.bottomMargin = Ui.dp(this, 10);
-        rcl.rightMargin = Ui.dp(this, 156);   // centre 78 px left of the middle
+        FrameLayout.LayoutParams rcl = new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        rcl.bottomMargin = Ui.dp(this, 12);
+        rcl.rightMargin = Ui.dp(this, 144);   // centre 72 px left of the middle
         root.addView(bRec, rcl);
         bPlay = Ui.chip(this, "▶", false, th, v -> pressPage("ghost", "tap"));
         bPlay.setOnLongClickListener(v -> { pressPage("ghost", "stop"); return true; });
         bPlay.setPadding(0, 0, 0, 0);
         bPlay.setTextSize(18);
-        FrameLayout.LayoutParams pll = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        pll.bottomMargin = Ui.dp(this, 10);
-        pll.leftMargin = Ui.dp(this, 156);    // centre 78 px right of the middle
+        FrameLayout.LayoutParams pll = new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        pll.bottomMargin = Ui.dp(this, 12);
+        pll.leftMargin = Ui.dp(this, 144);    // centre 72 px right of the middle
         root.addView(bPlay, pll);
         drawRecPlay();
         setContentView(root);
