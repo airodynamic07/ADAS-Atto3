@@ -277,24 +277,56 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         return best;
     }
     private void pipSay(String t) { runOnUiThread(() -> android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show()); }
-    /** big = over Info + Engine; small = a third of that, top right of it. byVoice: also when it was done already */
+    /** the app in the picture-in-picture window (e.g. com.netflix.mediaclient), or null */
+    private static String pipPackage(String list, int id) {
+        for (String part : list.split("Stack id=")) {
+            if (!part.startsWith(id + " ")) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("([a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)+)/").matcher(part);
+            if (m.find()) return m.group(1);
+        }
+        return null;
+    }
+    /** width of the big video box (for the time bar's check) */
+    private static volatile int pipBigW;
+    /** is the picture-in-picture window still there and big? (the time bar goes when not) */
+    static boolean pipStillBig(String list) {
+        int id = pinnedStack(list);
+        if (id < 0) return false;
+        int[] b = pipBounds(list, id);
+        return b == null || pipBigW <= 0 || b[2] - b[0] >= pipBigW * 8 / 10;
+    }
+    /** (Air 2026-12-09) the video is big over Info + Engine: Ghost Race (if running) to the small window on the right,
+     *  every time, not only the first time the video is made big; and the time bar under the video */
+    private void pipIsBig(int[] a, int barH, String pkg) {
+        runOnUiThread(() -> {
+            if (engineHost != null && engineHost.ghostOpen())
+                try { sendBroadcast(new Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true)); } catch (Throwable ignored) { }
+            PipBar.show(this, a[0], a[1] + a[3] - barH, a[2], barH, pkg, theme);
+        });
+    }
+    /** big = over Info + Engine (less the time bar under it); small = a third of that, top right of it.
+     *  byVoice: also when it was done already */
     void pipResize(boolean big, boolean byVoice) {
         final int[] a = ghostArea();
         if (a == null) return;
+        final int barH = Ui.dp(this, PipBar.HEIGHT_DP);
+        pipBigW = a[2];
         new Thread(() -> {
             try {
                 String list = Updater.adbShell(this, "am stack list");
                 int id = pinnedStack(list);
-                if (id < 0) { if (byVoice) pipSay("Video window: no small (picture-in-picture) window found"); return; }
+                if (id < 0) { runOnUiThread(PipBar::hide); if (byVoice) pipSay("Video window: no small (picture-in-picture) window found"); return; }
+                String pkg = pipPackage(list, id);
                 // (Air 2026-12-08: "it worked once, then not again") Android reuses the same window each time, so it is
                 // judged by its real size: small = made big (unless you asked for small by voice and it is still that size)
                 int[] now = pipBounds(list, id);
                 if (!byVoice) {
-                    if (now != null && now[2] - now[0] >= a[2] * 8 / 10) return;   // already big
+                    // already big (and already leaving room for the time bar): just Ghost Race to the right + the bar
+                    if (now != null && now[2] - now[0] >= a[2] * 8 / 10 && now[3] <= a[1] + a[3] - barH + 4) { pipIsBig(a, barH, pkg); return; }
                     if (now != null && java.util.Arrays.equals(now, pipAskedSmall)) return;   // you asked for it small
                 }
                 int l, t, r, b;
-                if (big) { l = a[0]; t = a[1]; r = a[0] + a[2]; b = a[1] + a[3]; }
+                if (big) { l = a[0]; t = a[1]; r = a[0] + a[2]; b = a[1] + a[3] - barH; }
                 else { int w = a[2] * 2 / 5, h = w * 9 / 16; r = a[0] + a[2]; l = r - w; t = a[1]; b = t + h; }
                 String rect = l + " " + t + " " + r + " " + b;   // this car's Android wants 4 numbers, not "l,t,r,b"
                 // two ways: the plain resize, then the animated one (the car may take one and not the other)
@@ -304,8 +336,8 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
                 pipAskedSmall = !big && ok ? new int[]{l, t, r, b} : null;
                 pipSay("Video window " + (ok ? "made " + (big ? "big" : "small") : "not changed (the car refused): " + out.replaceAll("\\s+", " ").trim()
                         .substring(0, Math.min(160, out.replaceAll("\\s+", " ").trim().length()))));
-                if (ok && big && engineHost != null && engineHost.ghostOpen())
-                    sendBroadcast(new Intent(GhostActivity.ACTION_MOVE).setPackage(getPackageName()).putExtra("music", true));
+                if (ok && big) pipIsBig(a, barH, pkg);
+                else if (ok) runOnUiThread(PipBar::hide);
             } catch (Throwable e) { pipSay("Video window: couldn't reach the car's ADB (" + e.getClass().getSimpleName() + ")"); }
         }, "natee-pip").start();
     }
