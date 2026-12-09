@@ -45,11 +45,24 @@ public class VideoActivity extends Activity {
                 String t = res == null ? "" : res.replace("\"", "");
                 String[] p = t.split(",");
                 if (p.length < 2 || p[0].isEmpty() || web == null) return;
+                unmuteNext = true;   // (Air 2026-12-09) the reloaded video came back muted / paused
                 web.loadUrl("https://m.youtube.com/watch?v=" + android.net.Uri.encode(p[0]) + "&t=" + Integer.parseInt(p[1].trim()) + "s");
             } catch (Throwable ignored) { }
         });
     }
     private android.webkit.WebView web;
+    /** (Air 2026-12-09: "big ⇄ small, the video pauses or is muted, I have to tap Unmute") after the size change
+     *  reloads the video, YouTube starts it muted (its rule for videos that start by themselves): for 12 s keep
+     *  it playing with the sound on, through YouTube's own player and its Unmute button too */
+    private volatile boolean unmuteNext;
+    private static final String UNMUTE_JS = "(function(){var n=0,t=setInterval(function(){n++;try{"
+            + "var mp=document.getElementById('movie_player');"
+            + "if(mp&&mp.isMuted&&mp.isMuted())mp.unMute();if(mp&&mp.setVolume)mp.setVolume(100);"
+            + "var v=document.querySelector('video');"
+            + "if(v){if(v.muted)v.muted=false;if(v.volume<0.5)v.volume=1;if(v.paused&&v.readyState>1){var p=v.play();if(p&&p.catch)p.catch(function(){});}}"
+            + "var b=document.querySelector('.ytp-unmute,.ytmUnmuteButton,ytm-unmute-button,button[aria-label*=\"nmute\"]');"
+            + "if(b&&b.offsetParent!==null)b.click();"
+            + "}catch(e){}if(n>=24)clearInterval(t);},500);})()";
     private TextView status;
     private boolean fit;
     static int live;   // windows alive in this process
@@ -119,7 +132,7 @@ public class VideoActivity extends Activity {
             final String fitCss = asset("ytfit/fit.css"), fitJs = asset("ytfit/fit.js");
             web.setWebViewClient(new android.webkit.WebViewClient() {
                 @Override public void onPageStarted(android.webkit.WebView v, String u, android.graphics.Bitmap f) { show("Loading…"); fit(v); }
-                @Override public void onPageFinished(android.webkit.WebView v, String u) { show(null); fit(v); }
+                @Override public void onPageFinished(android.webkit.WebView v, String u) { show(null); fit(v); if (unmuteNext) { unmuteNext = false; v.evaluateJavascript(UNMUTE_JS, null); } }
                 @Override public void onReceivedError(android.webkit.WebView v, android.webkit.WebResourceRequest r, android.webkit.WebResourceError e) {
                     if (r.isForMainFrame()) show("Error: " + e.getDescription());
                 }

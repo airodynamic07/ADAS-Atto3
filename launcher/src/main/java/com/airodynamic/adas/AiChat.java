@@ -155,7 +155,7 @@ public final class AiChat extends Service {
         main.post(resumeMusic);
         duckOff();
         look(C_ANSWER, translating() ? pairText() + " · press the wheel mic, talk, press again"
-                : "waiting · say \"" + prefs.wakeWord() + "\" or press the mic · ✕ or \"ปิดระบบ\" closes");
+                : "waiting · " + (WAKE_ON ? "say \"" + prefs.wakeWord() + "\" or " : "") + "press the mic · ✕ or \"ปิดระบบ\" closes");
     }
     private boolean silentStart;   // listening again after an answer: no beep
     private volatile boolean sayYesFirst;
@@ -337,7 +337,7 @@ public final class AiChat extends Service {
         if (!askedQuestion()) {   // the old "keep listening after every answer" is gone for good (Air 2026-11-22)
             duckOff();   // (Air 2026-11-27) she has finished: music back to normal until the name is said again
             look(C_ANSWER, prefs.aiAutoClose() ? "done · press the mic to talk again · closes in 10 s"
-                    : "done · say \"" + prefs.wakeWord() + "\" or press the mic · ✕ or \"ปิดระบบ\" closes");
+                    : "done · " + (WAKE_ON ? "say \"" + prefs.wakeWord() + "\" or " : "") + "press the mic · ✕ or \"ปิดระบบ\" closes");
             main.removeCallbacks(hideLater);
             main.postDelayed(hideLater, 10_000);
             return;
@@ -485,8 +485,11 @@ public final class AiChat extends Service {
             wakeWords = new String[]{w1, w2};
             wakeGrammar = grammar;
             WAKE_CONF = prefs.wakeConf() / 100.0 - 0.0005;   // 100 % = the listener's full certainty
+            WAKE_ON = prefs.wakeOn();
             while (alive) {
                 if (chatting) { sleep(300); continue; }
+                // (Air 2026-12-09) wake word switched off: the microphone is let go, only the wheel mic button wakes her
+                if (!WAKE_ON) { wakeState = "off (Settings: wake word off · wheel mic button only)"; micLevel = -1; sleep(500); continue; }
                 Mic mic = null;
                 try (org.vosk.Recognizer r = new org.vosk.Recognizer(model, IN_RATE, grammar)) {
                     r.setWords(true);   // per-word confidence, see isWake
@@ -495,7 +498,7 @@ public final class AiChat extends Service {
                     if (mic == null) { wakeState = "microphone busy or refused (" + Mic.lastError + ")"; sleep(10_000); continue; }   // try again later
                     wakeState = "listening · " + mic.desc;
                     short[] b = new short[1600];   // 0.1 s at 16 kHz
-                    while (alive && !chatting) {
+                    while (alive && !chatting && WAKE_ON) {
                         int n = mic.read16k(b);
                         if (n <= 0) { sleep(50); continue; }
                         long sum = 0; for (int k = 0; k < n; k++) sum += Math.abs(b[k]);
@@ -557,6 +560,8 @@ public final class AiChat extends Service {
      *  talk into the name. WAKE_CONF is how sure (0..1). */
     /** how sure the listener must be, from Settings (Air 2026-11-26: 85 → 95 → 100 %) */
     static volatile double WAKE_CONF = 0.85;
+    /** listening for the wake word at all (Settings → Voice assistant → Wake word on / off) */
+    static volatile boolean WAKE_ON = true;
     private static boolean isWake(String json) {
         if (json == null) return false;
         try {

@@ -184,7 +184,7 @@ public final class SettingsDialog {
 
         // "Hey Natee chat": voice chat with Gemini (user, 2026-11-21). Reads the car; changes comfort things only (CarControl).
         String key = prefs.aiKey();
-        section(c, gVoice, th, "AI chat (Gemini) · say \"" + prefs.wakeWord() + "\" or press the wheel mic: " + (prefs.aiChat() ? (key.isEmpty() ? "on, needs your API key" : "on") : "off"));
+        section(c, gVoice, th, "AI chat (Gemini) · " + (prefs.wakeOn() ? "say \"" + prefs.wakeWord() + "\" or press the wheel mic: " : "wheel mic only (wake word off): ") + (prefs.aiChat() ? (key.isEmpty() ? "on, needs your API key" : "on") : "off"));
         LinearLayout ai = row(c);
         ai.addView(Ui.chip(c, "On", prefs.aiChat(), th, v -> { prefs.setAiChat(true); AiChat.sync(c); redo.run(); }), weight(c));
         ai.addView(Ui.chip(c, "Off", !prefs.aiChat(), th, v -> { prefs.setAiChat(false); AiChat.sync(c); redo.run(); }), weight(c));
@@ -330,6 +330,11 @@ public final class SettingsDialog {
         aw2.addView(Ui.chip(c, "Switch BYD voice assistant off / on ›", false, th, v -> bydVoice(c)), weight(c));
         aw2.addView(Ui.chip(c, "Wheel mic button: " + (KeyWatch.isOn(c) ? "on" : "OFF, tap to fix") + " · test ›", false, th, v -> wheelTest(c)), weight(c));
         gVoice.addView(aw2);
+        // (Air 2026-12-09) wake word on / off: off = only the steering wheel's mic button wakes her
+        LinearLayout aw0 = row(c);
+        aw0.addView(Ui.chip(c, prefs.wakeOn() ? "Wake word \"" + prefs.wakeWord() + "\": ON · tap to switch off" : "Wake word: OFF (wheel mic button only) · tap to switch on",
+                prefs.wakeOn(), th, v -> { prefs.setWakeOn(!prefs.wakeOn()); AiChat.WAKE_ON = prefs.wakeOn(); redo.run(); }), weight(c));
+        gVoice.addView(aw0);
         LinearLayout aw3 = row(c);
         android.content.SharedPreferences airDirP = c.getSharedPreferences("air_dir", Context.MODE_PRIVATE);
         aw3.addView(Ui.chip(c, "Air direction test ›" + (airDirP.getAll().isEmpty() ? " (not done yet)" : " (" + airDirP.getAll().size() + " of 5 known)"), false, th, v -> airDirTest(c, 1, -1)), weight(c));

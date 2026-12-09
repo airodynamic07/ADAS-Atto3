@@ -51,6 +51,9 @@ public final class Prefs {
     public void setSpeedLimit(int v) { p.edit().putInt("speedLimit", v).apply(); }
     public boolean speedVoice() { return p.getBoolean("speedVoice", true); }
     /** "Hey Natee chat" (Gemini voice chat, user 2026-11-21): on/off, the user's own API key (stays on the head unit), voice, language. */
+    /** (Air 2026-12-09) wake word listening on/off: off = she wakes only with the steering wheel's mic button */
+    public boolean wakeOn() { return p.getBoolean("wakeOn", true); }
+    public void setWakeOn(boolean on) { p.edit().putBoolean("wakeOn", on).apply(); }
     public boolean aiChat() { return p.getBoolean("aiChat", false); }
     public void setAiChat(boolean on) { p.edit().putBoolean("aiChat", on).apply(); }
     public String aiKey() { return p.getString("aiKey", "").trim(); }
