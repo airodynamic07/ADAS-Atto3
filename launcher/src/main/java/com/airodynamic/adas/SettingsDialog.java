@@ -188,6 +188,9 @@ public final class SettingsDialog {
         LinearLayout ai = row(c);
         ai.addView(Ui.chip(c, "On", prefs.aiChat(), th, v -> { prefs.setAiChat(true); AiChat.sync(c); redo.run(); }), weight(c));
         ai.addView(Ui.chip(c, "Off", !prefs.aiChat(), th, v -> { prefs.setAiChat(false); AiChat.sync(c); redo.run(); }), weight(c));
+        // (Air 2026-12-09) wake word on / off at the top, easy to find: off = only the wheel mic button wakes her
+        ai.addView(Ui.chip(c, prefs.wakeOn() ? "Wake word: ON" : "Wake word: OFF", prefs.wakeOn(), th,
+                v -> { prefs.setWakeOn(!prefs.wakeOn()); AiChat.WAKE_ON = prefs.wakeOn(); redo.run(); }), weight(c));
         // (Air 2026-11-28) the key is never shown: only "xxxxxxx"; paste a new one to replace it
         ai.addView(Ui.chip(c, key.isEmpty() ? "API key: add ›" : "API key: xxxxxxx ›", false, th, v -> {
             android.widget.EditText e = new android.widget.EditText(c);

@@ -1231,6 +1231,25 @@ public final class AiChat extends Service {
         head.addView(name);
         stateV = Ui.text(this, "", 14, 0xFF9FB0D0, false);
         head.addView(stateV, new LinearLayout.LayoutParams(0, -2, 1f));
+        // (Air 2026-12-09) wake word on / off right on the AI box: off = only the steering wheel's mic button wakes her
+        final android.widget.Button wakeB = Ui.chip(this, "", WAKE_ON, th, null);
+        final Theme wth = th;
+        Runnable wakeLook = () -> {
+            wakeB.setText(WAKE_ON ? "Wake word: ON" : "Wake word: OFF");
+            wakeB.setTextColor(WAKE_ON ? wth.onAccent : wth.text);
+            wakeB.setBackground(Ui.round(WAKE_ON ? wth.accent : wth.chip, WAKE_ON ? wth.accent : wth.line, 12, this));
+        };
+        wakeLook.run();
+        wakeB.setOnClickListener(v -> {
+            WAKE_ON = !WAKE_ON;
+            prefs.setWakeOn(WAKE_ON);
+            wakeLook.run();
+            android.widget.Toast.makeText(this, WAKE_ON ? "Wake word on: say \"" + prefs.wakeWord() + "\" or press the wheel mic"
+                    : "Wake word off: only the steering wheel mic button wakes her", android.widget.Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(-2, Ui.dp(this, 40));
+        wl.leftMargin = Ui.dp(this, 6);
+        head.addView(wakeB, wl);
         android.widget.Button close = Ui.chip(this, "✕", false, th, v -> endChat());
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 40));
         cl.leftMargin = Ui.dp(this, 6);
