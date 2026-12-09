@@ -102,7 +102,52 @@ public class GhostActivity extends Activity {
         int s = getSharedPreferences("ghost_win", MODE_PRIVATE).getInt("slot", 1);
         return s == 3 && (areas == null || areas.length < 16) ? 2 : (s < 1 || s > 3 ? 1 : s);
     }
-    private TextView rec;
+    // (Air 2026-12-09) small window: the ● REC sign is gone; ● REC and ▶ Play buttons sit either side of Ghost Race's
+    // ◎ / navigation pair at the bottom. Tap = Ghost Race's own start / pause / resume, hold = its own hold-to-stop.
+    private android.widget.Button bRec, bPlay;
+    /** from the page: -1 = can't be used, 0 = not running, 1 = running, 2 = paused */
+    private int recState = 0, ghostState = -1;
+    /**
+     * Put into Ghost Race's page (its source isn't here, so the launcher adds this from outside, 2026-12-09):
+     * the ETA card on the top left in the small window (out from under ▁), __nlBtn(which, 'tap'|'stop') to press its
+     * Rec. / Ghost run buttons, and "natee://btn?r=..&g=.." whenever their state changes (read from the icons the
+     * buttons show: ‖ = running, ▷ = paused). Safe to send again: it only sets itself up once per page load.
+     */
+    private static final String MINI_JS = "javascript:(function(){var d=document;"
+            + "if(!d.getElementById('nl-mini')){var s=d.createElement('style');s.id='nl-mini';"
+            + "s.textContent='html[data-natee-mini] .map-area__eta{left:8px!important;right:auto!important;margin-left:0!important;"
+            + "margin-right:0!important;max-width:calc(100vw - 130px)!important;justify-content:flex-start!important}';"
+            + "(d.head||d.documentElement).appendChild(s);}"
+            + "if(window.__nlBtn)return;"
+            + "function pr(w){var p=d.querySelector('.control-bar__pair--'+w);return p?p.querySelectorAll('button'):[];}"
+            + "window.__nlBtn=function(w,a){var b=pr(w);if(b.length<2)return;"
+            + "if(a==='tap'){if(!b[0].disabled)b[0].click();return;}"
+            + "var t=b[1];if(t.disabled)return;var o={bubbles:true,cancelable:true,pointerId:7,isPrimary:true,clientX:1,clientY:1,button:0};"
+            + "t.dispatchEvent(new PointerEvent('pointerdown',o));setTimeout(function(){t.dispatchEvent(new PointerEvent('pointerup',o));},1300);};"
+            + "function st(b){if(!b||b.length<2)return -1;if(b[0].disabled&&b[1].disabled)return -1;"
+            + "var q=b[0].querySelector('path');var p=q?(q.getAttribute('d')||''):'';"
+            + "return p.indexOf('M9 6v12')===0?1:(p.indexOf('M7 5.5')===0?2:0);}"
+            + "var last='';setInterval(function(){var m='btn?r='+st(pr('drive'))+'&g='+st(pr('ghost'));"
+            + "if(m!==last){last=m;var f=d.createElement('iframe');f.style.display='none';f.src='natee://'+m;"
+            + "d.body.appendChild(f);setTimeout(function(){f.remove();},2000);}},1000);"
+            + "})();void 0";
+    /** a moment after the # change, so this never cuts that change short */
+    private void injectMini() { if (frame != null) frame.postDelayed(() -> { if (gecko != null) gecko.load(MINI_JS); }, 700); }
+    private void pressPage(String which, String act) {
+        if (gecko != null) gecko.load("javascript:window.__nlBtn&&window.__nlBtn('" + which + "','" + act + "');void 0");
+    }
+    /** the two buttons show what Ghost Race is doing: ● recording / ▶ ghost running, ⏸ paused */
+    private void drawRecPlay() {
+        if (bRec == null || bPlay == null) return;
+        bRec.setText(recState == 2 ? "⏸" : "●");
+        bRec.setTextColor(recState == 1 ? Color.WHITE : 0xFFFF4D5A);
+        bRec.setBackground(Ui.round(recState == 1 ? 0xFFE5202E : 0xE63A1418, recState == 2 ? 0xFFFF4D5A : 0, 10, this));
+        bRec.setAlpha(recState < 0 ? 0.4f : 1f);
+        bPlay.setText(ghostState == 2 ? "⏸" : "▶");
+        bPlay.setTextColor(ghostState == 1 ? 0xFF06200F : 0xFF4ADE80);
+        bPlay.setBackground(Ui.round(ghostState == 1 ? 0xFF4ADE80 : 0xE612301F, ghostState == 2 ? 0xFF4ADE80 : 0, 10, this));
+        bPlay.setAlpha(ghostState < 0 ? 0.4f : 1f);
+    }
 
     private boolean pageButtons;
 
@@ -132,11 +177,13 @@ public class GhostActivity extends Activity {
         int si = big ? 0 : smallIdx(), sn = smallOrder().length;
         bMove.setVisibility(big || si == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
         bMoveR.setVisibility(big || si >= sn - 1 ? android.view.View.GONE : android.view.View.VISIBLE);
-        rec.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (bRec != null) bRec.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (bPlay != null) bPlay.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         tellSlot(mode);
         String sh = shareHash == null ? "" : shareHash;
         shareHash = null;
         if (gecko != null) gecko.load(baseUrl + "#natee=" + theme + (big ? "" : "&mini=1") + sh);   // # change: no reload
+        injectMini();
     }
 
     /** Hold ⟳: can this window reach the map servers? (white theme's day map failed, 2026-11-13) */
@@ -301,8 +348,14 @@ public class GhostActivity extends Activity {
         // (2026-12-08: black map, 1 frame/s) a "javascript:" message to the page every second stopped the map's
         // downloads: nothing is sent while Ghost Race is on screen (it uses its own GPS then). Hidden, the points
         // are kept and handed over all together when it shows again (onStart).
-        if (shownNow) mini.drain();   // on screen: not needed, keep the store small
-        feed.postDelayed(this, 5000);
+        if (shownNow) { mini.drain(); feed.postDelayed(this, 5000); return; }   // on screen: not needed, keep the store small
+        // (Air 2026-12-09: YouTube / Netflix full screen → the ETA and turn pop-ups froze and the next turn never came)
+        // hidden, the page still runs (it kept sending its numbers) but its own GPS stops, so its ETA and next turn
+        // froze. The car's GPS now goes to it every 2 s while hidden, so it keeps working out the real ETA and the
+        // next turn, and the super-small bar shows them. No map is on screen then, so nothing is slowed down.
+        java.util.List<double[]> fx = mini.drain();
+        if (!fx.isEmpty()) sendFixes(fx);
+        feed.postDelayed(this, 2000);
     } };
     private void sendFixes(java.util.List<double[]> fx) {
         StringBuilder b = new StringBuilder();
@@ -396,6 +449,12 @@ public class GhostActivity extends Activity {
             if ("stop".equals(what)) confirmStop();
             else if ("small".equals(what)) { mode = lastSlot(); place(); }
             else if ("hello".equals(what)) { pageButtons = true; place(); }
+            else if (what.startsWith("btn?")) {   // (2026-12-09) Rec. / Ghost run state, for ● REC and ▶ Play
+                android.net.Uri u = android.net.Uri.parse("x://y/" + what);
+                try { recState = Integer.parseInt(u.getQueryParameter("r")); } catch (Exception ignored) { }
+                try { ghostState = Integer.parseInt(u.getQueryParameter("g")); } catch (Exception ignored) { }
+                drawRecPlay();
+            }
             else if ("paste".equals(what)) {   // (2026-12-05) 📋 in Ghost Race's search: what was copied goes into the box
                 String t = "";
                 try {
@@ -443,12 +502,25 @@ public class GhostActivity extends Activity {
         FrameLayout.LayoutParams mvr = new FrameLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.END);
         mvr.bottomMargin = mvr.rightMargin = Ui.dp(this, 6);
         root.addView(bMoveR, mvr);
-        rec = Ui.text(this, "● REC", 13, Color.WHITE, true);
-        rec.setBackground(Ui.round(0xCCE5202E, 0, 10, this));
-        rec.setPadding(Ui.dp(this, 9), Ui.dp(this, 2), Ui.dp(this, 9), Ui.dp(this, 2));
-        FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        rl.topMargin = rl.leftMargin = Ui.dp(this, 8);
-        root.addView(rec, rl);
+        // ● REC left of Ghost Race's ◎ / navigation pair, ▶ Play right of it (that pair is 44 px each, 12 px apart,
+        // centred, 10 px from the bottom): tap = start / pause / resume, hold = stop (Air 2026-12-09)
+        bRec = Ui.chip(this, "●", false, th, v -> pressPage("drive", "tap"));
+        bRec.setOnLongClickListener(v -> { pressPage("drive", "stop"); return true; });
+        bRec.setPadding(0, 0, 0, 0);
+        bRec.setTextSize(18);
+        FrameLayout.LayoutParams rcl = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        rcl.bottomMargin = Ui.dp(this, 10);
+        rcl.rightMargin = Ui.dp(this, 156);   // centre 78 px left of the middle
+        root.addView(bRec, rcl);
+        bPlay = Ui.chip(this, "▶", false, th, v -> pressPage("ghost", "tap"));
+        bPlay.setOnLongClickListener(v -> { pressPage("ghost", "stop"); return true; });
+        bPlay.setPadding(0, 0, 0, 0);
+        bPlay.setTextSize(18);
+        FrameLayout.LayoutParams pll = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        pll.bottomMargin = Ui.dp(this, 10);
+        pll.leftMargin = Ui.dp(this, 156);    // centre 78 px right of the middle
+        root.addView(bPlay, pll);
+        drawRecPlay();
         setContentView(root);
         // (Air 2026-11-26: after the keyboard closed, Ghost Race stayed squeezed) the keyboard slides the window instead
         // of shrinking the page, and when the window gets its full height back the page is told to lay out again
