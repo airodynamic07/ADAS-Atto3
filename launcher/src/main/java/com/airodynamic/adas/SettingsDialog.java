@@ -443,9 +443,9 @@ public final class SettingsDialog {
         section(c, gLauncher, th, "Ghost Race drawing size: " + prefs.ghostScale() + " %"
                 + (prefs.ghostScale() == 100 ? " (normal)" : " (lighter, smaller buttons)") + " · applies when Ghost Race opens next");
         LinearLayout gs = row(c);
-        for (int sc : new int[]{100, 85, 75}) {
-            gs.addView(Ui.chip(c, sc == 100 ? "100 % normal" : sc + " %", prefs.ghostScale() == sc, th,
-                    v -> { prefs.setGhostScale(sc); redo.run(); }), weight(c));
+        for (int gsc : new int[]{100, 85, 75}) {
+            gs.addView(Ui.chip(c, gsc == 100 ? "100 % normal" : gsc + " %", prefs.ghostScale() == gsc, th,
+                    v -> { prefs.setGhostScale(gsc); redo.run(); }), weight(c));
         }
         gLauncher.addView(gs);
 
