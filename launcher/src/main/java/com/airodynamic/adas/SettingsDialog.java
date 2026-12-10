@@ -438,6 +438,17 @@ public final class SettingsDialog {
         }), weight(c));
         gLauncher.addView(lw);
 
+        // (Air 2026-12-10: map at 2 frames/s while driving) draw Ghost Race with fewer pixels; the engine can only
+        // scale everything, so buttons and text get smaller too. Applies the next time Ghost Race opens.
+        section(c, gLauncher, th, "Ghost Race drawing size: " + prefs.ghostScale() + " %"
+                + (prefs.ghostScale() == 100 ? " (normal)" : " (lighter, smaller buttons)") + " · applies when Ghost Race opens next");
+        LinearLayout gs = row(c);
+        for (int sc : new int[]{100, 85, 75}) {
+            gs.addView(Ui.chip(c, sc == 100 ? "100 % normal" : sc + " %", prefs.ghostScale() == sc, th,
+                    v -> { prefs.setGhostScale(sc); redo.run(); }), weight(c));
+        }
+        gLauncher.addView(gs);
+
         // DRL button showed OFF always (2026-11-12): learn which reading follows the DRL switch
         section(c, gDev, th, "DRL button: " + (Prefs.drlKey(c).isEmpty() ? "reading not found yet" : "using " + Prefs.drlKey(c).replaceAll(".*\\|(get)?", "").replaceAll("\\|-1$", "")));
         LinearLayout dl = row(c);
@@ -460,7 +471,10 @@ public final class SettingsDialog {
         pb.addView(Ui.chip(c, "Show crash log", false, th, v -> new Thread(() -> {
             String out;
             try {
-                out = Updater.adbShell(c, "logcat -d -b crash -t 120; echo ----; logcat -d -t 400 *:E | grep -i -E 'com.airodynamic|gecko|fatal|AndroidRuntime' | grep -v -i -E 'token|GmsHttp|AuthRequest|oauth|email' | tail -n 60; echo ---- wheel button watcher; logcat -d -t 3000 | grep -i -E 'KeyWatch|airodynamic.adas.*(died|crash|kill|ANR)|AccessibilityManager' | grep -v -i -E 'token|email' | tail -n 30");
+                out = Updater.adbShell(c, "logcat -d -b crash -t 120; echo ----; logcat -d -t 400 *:E | grep -i -E 'com.airodynamic|gecko|fatal|AndroidRuntime' | grep -v -i -E 'token|GmsHttp|AuthRequest|oauth|email' | tail -n 60; echo ---- wheel button watcher; logcat -d -t 3000 | grep -i -E 'KeyWatch|airodynamic.adas.*(died|crash|kill|ANR)|AccessibilityManager' | grep -v -i -E 'token|email' | tail -n 30"
+                        // (2026-12-10) did Android end Ghost Race (or its engine) for lack of memory?
+                        + "; echo ---- ended by Android (memory); logcat -d -b events -t 4000 | grep -E 'am_kill|am_proc_died|am_low_memory' | grep -i -E 'airodynamic|gecko|low_memory' | tail -n 20"
+                        + "; logcat -d -t 4000 | grep -i -E 'lowmemorykiller|lmkd.*kill|Killing [0-9]+:com.airodynamic|has died: .*airodynamic' | tail -n 20");
             } catch (Exception e) { out = "Couldn't reach the car's ADB: " + e; }
             final String text = out.isEmpty() ? "No crash recorded." : out;
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
@@ -472,6 +486,18 @@ public final class SettingsDialog {
                 new AlertDialog.Builder(c).setTitle("Crash log (send a photo)").setView(sv2).setPositiveButton("Close", null).show();
             });
         }).start()), weight(c));
+        // (2026-12-10) Ghost Race's own log: frames/s every 30 s, opens, closes, crashes, memory (GhostLog)
+        pb.addView(Ui.chip(c, "Ghost Race log", false, th, v -> {
+            String lg = GhostLog.text(c, 300);
+            TextView t = Ui.text(c, lg.isEmpty() ? "Nothing yet: it fills in while Ghost Race is open (a line every 30 s)." : lg, 11, th.text, false);
+            t.setTextIsSelectable(true);
+            t.setPadding(24, 16, 24, 16);
+            ScrollView sv4 = new ScrollView(c);
+            sv4.addView(t);
+            new AlertDialog.Builder(c).setTitle("Ghost Race log, newest first (send a photo to Claude)").setView(sv4)
+                    .setNegativeButton("Clear", (d, i) -> GhostLog.clear(c))
+                    .setPositiveButton("Close", null).show();
+        }), weight(c));
         String[] reports = ProblemLog.all(c);
         pb.addView(Ui.chip(c, "Voice reports & ideas (" + reports.length + ")", false, th, v -> {
             TextView t = Ui.text(c, reports.length == 0 ? "Nothing yet. Say \"" + prefs.wakeWord() + "\" (or press the wheel mic), then \"report a problem: …\" or \"idea: …\"" : android.text.TextUtils.join("\n\n", reports), 12, th.text, false);

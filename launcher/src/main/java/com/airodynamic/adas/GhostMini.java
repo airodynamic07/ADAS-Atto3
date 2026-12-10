@@ -75,6 +75,9 @@ final class GhostMini {
 
     boolean shown() { return root != null; }
 
+    /** the car's speed from the last GPS fix (km/h), -1 when there is none yet (for Ghost Race's log) */
+    float speedKmh() { Location l = lastLoc; return l != null && l.hasSpeed() ? l.getSpeed() * 3.6f : -1; }
+
     volatile long lastFixAt;
     /** no GPS fix for 15 s (shown on the bar, so a gap can be seen as it happens) */
     private boolean gpsLost() { return lastFixAt == 0 || android.os.SystemClock.elapsedRealtime() - lastFixAt > 15000; }

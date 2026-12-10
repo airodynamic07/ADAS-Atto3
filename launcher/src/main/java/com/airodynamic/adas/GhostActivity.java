@@ -127,9 +127,14 @@ public class GhostActivity extends Activity {
             + "function st(b){if(!b||b.length<2)return -1;if(b[0].disabled&&b[1].disabled)return -1;"
             + "var q=b[0].querySelector('path');var p=q?(q.getAttribute('d')||''):'';"
             + "return p.indexOf('M9 6v12')===0?1:(p.indexOf('M7 5.5')===0?2:0);}"
+            + "function sd(m){var f=d.createElement('iframe');f.style.display='none';f.src='natee://'+m;"
+            + "d.body.appendChild(f);setTimeout(function(){f.remove();},2000);}"
             + "var last='';setInterval(function(){var m='btn?r='+st(pr('drive'))+'&g='+st(pr('ghost'));"
-            + "if(m!==last){last=m;var f=d.createElement('iframe');f.style.display='none';f.src='natee://'+m;"
-            + "d.body.appendChild(f);setTimeout(function(){f.remove();},2000);}},1000);"
+            + "if(m!==last){last=m;sd(m);}},1000);"
+            // (2026-12-10) Ghost Race log: frames drawn per second and frames slower than 0.2 s, every 30 s
+            + "var fr=0,sl=0,lt=0,t0=Date.now();function tk(t){fr++;if(lt&&t-lt>200)sl++;lt=t;requestAnimationFrame(tk);}"
+            + "requestAnimationFrame(tk);setInterval(function(){var dt=Math.max(1,(Date.now()-t0)/1000);t0=Date.now();"
+            + "sd('perf?f='+(fr/dt).toFixed(1)+'&s='+sl+'&h='+(d.hidden?1:0));fr=0;sl=0;lt=0;},30000);"
             + "})();void 0";
     /** a moment after the # change, so this never cuts that change short */
     private void injectMini() { if (frame != null) frame.postDelayed(() -> { if (gecko != null) gecko.load(MINI_JS); }, 700); }
@@ -143,10 +148,11 @@ public class GhostActivity extends Activity {
         bRec.setTextColor(recState == 1 ? Color.WHITE : 0xFFFF4D5A);
         bRec.setBackground(Ui.round(recState == 1 ? 0xFFE5202E : 0xE63A1418, recState == 2 ? 0xFFFF4D5A : 0, 10, this));
         bRec.setAlpha(recState < 0 ? 0.4f : 1f);
+        // (Air 2026-12-10) always solid green, never see-through: bright green while the ghost runs, ⏸ when paused
         bPlay.setText(ghostState == 2 ? "⏸" : "▶");
-        bPlay.setTextColor(ghostState == 1 ? 0xFF06200F : 0xFF4ADE80);
-        bPlay.setBackground(Ui.round(ghostState == 1 ? 0xFF4ADE80 : 0xE612301F, ghostState == 2 ? 0xFF4ADE80 : 0, 10, this));
-        bPlay.setAlpha(ghostState < 0 ? 0.4f : 1f);
+        bPlay.setTextColor(ghostState == 1 ? 0xFF06200F : Color.WHITE);
+        bPlay.setBackground(Ui.round(ghostState == 1 ? 0xFF4ADE80 : 0xFF16A34A, ghostState == 2 ? 0xFF4ADE80 : 0, 10, this));
+        bPlay.setAlpha(1f);
     }
 
     private boolean pageButtons;
@@ -160,8 +166,69 @@ public class GhostActivity extends Activity {
                 }).setNegativeButton("Keep running", null).show();
     }
 
+    /** (2026-12-10) the window places, remembered: Ghost Race reopened by Android after a crash comes without them,
+     *  and then opened at a wrong size (broken layout, taps not working) */
+    private void saveAreas() {
+        if (areas == null || areas.length < 12) return;
+        StringBuilder b = new StringBuilder();
+        for (int v : areas) { if (b.length() > 0) b.append(','); b.append(v); }
+        getSharedPreferences("ghost_win", MODE_PRIVATE).edit().putString("areas", b.toString()).apply();
+    }
+    private int[] savedAreas() {
+        try {
+            String[] s = getSharedPreferences("ghost_win", MODE_PRIVATE).getString("areas", "").split(",");
+            if (s.length < 12) return null;
+            int[] a = new int[s.length];
+            for (int i = 0; i < s.length; i++) a[i] = Integer.parseInt(s[i].trim());
+            return a;
+        } catch (Exception e) { return null; }
+    }
+    /** the page lays itself out again at the window's real size, now and a moment later (after a restart or coming back) */
+    private void relayoutSoon() {
+        if (frame == null || gecko == null) return;
+        frame.postDelayed(() -> { if (gecko != null) gecko.relayout(); }, 400);
+        frame.postDelayed(() -> { if (gecko != null) gecko.relayout(); }, 1500);
+    }
+    private String modeName() { return !shownNow ? "hidden" : mode == 0 ? "big" : "small"; }
+
+    /** one Ghost Race log line: frames/s, slow frames, where it is, speed, ghost / recording, song video, memory */
+    private void perfLog(String what) {
+        try {
+            android.net.Uri u = android.net.Uri.parse("x://y/" + what);
+            String f = u.getQueryParameter("f"), s = u.getQueryParameter("s");
+            boolean pageHidden = "1".equals(u.getQueryParameter("h"));
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            // the Firefox engine draws the page in its own helper processes: count all of this app's processes
+            // except the launcher's own (Android may hand back a figure up to a few minutes old)
+            long pssMb = 0;
+            try {
+                java.util.List<android.app.ActivityManager.RunningAppProcessInfo> ps = am.getRunningAppProcesses();
+                if (ps != null) {
+                    java.util.List<Integer> pids = new java.util.ArrayList<>();
+                    for (android.app.ActivityManager.RunningAppProcessInfo p : ps)
+                        if (p.processName != null && !p.processName.equals(getPackageName())) pids.add(p.pid);
+                    int[] pa = new int[pids.size()];
+                    for (int i = 0; i < pa.length; i++) pa[i] = pids.get(i);
+                    for (android.os.Debug.MemoryInfo m : am.getProcessMemoryInfo(pa)) pssMb += m.getTotalPss() / 1024;
+                }
+            } catch (Throwable ignored) { }
+            if (pssMb == 0) pssMb = android.os.Debug.getPss() / 1024;
+            float kmh = mini != null ? mini.speedKmh() : -1;
+            GhostLog.add(this, f + " fps · " + s + " slow · " + modeName() + (pageHidden ? " (page hidden)" : "")
+                    + (kmh >= 0 ? " · " + Math.round(kmh) + " km/h" : "")
+                    + (recState == 1 ? " · REC" : recState == 2 ? " · REC paused" : "")
+                    + (ghostState == 1 ? " · ghost running" : ghostState == 2 ? " · ghost paused" : "")
+                    + (VideoActivity.live > 0 ? " · song video" : "")
+                    + " · free memory " + (mi.availMem / 1048576) + " MB" + (mi.lowMemory ? " LOW" : "")
+                    + " · Ghost Race uses " + pssMb + " MB");
+        } catch (Throwable ignored) { }
+    }
+
     private void place() {
         if (areas == null || areas.length < 12) return;
+        saveAreas();
         if (mode == 3 && areas.length < 16) mode = 2;
         int o = mode * 4;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
@@ -379,6 +446,7 @@ public class GhostActivity extends Activity {
             gecko.load("javascript:window.__nateeHide&&window.__nateeHide(false);window.__nateeMini=false;void 0");
         }
         startFeed();
+        relayoutSoon();   // (2026-12-10) back from the tiny hidden window: lay the page out at the real size again
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -395,6 +463,14 @@ public class GhostActivity extends Activity {
         WindowManager.LayoutParams lp = win.getAttributes();
         lp.gravity = Gravity.TOP | Gravity.START;
         areas = in.getIntArrayExtra(AREAS);
+        boolean noAreas = areas == null || areas.length < 12;
+        if (noAreas) areas = savedAreas();   // reopened without the window places (after a crash): the last ones used
+        // (2026-12-10) "running" mark: still there at the next open = Ghost Race didn't close normally last time
+        java.io.File runMark = new java.io.File(getFilesDir(), "ghost-running");
+        boolean lastEndedBadly = runMark.exists();
+        try { //noinspection ResultOfMethodCallIgnored
+            runMark.createNewFile(); } catch (Exception ignored) { }
+        if (lastEndedBadly) GhostLog.add(this, "⚠ Ghost Race didn't close normally last time (crashed or stopped by Android)");
         if (in.getStringExtra(THEME) != null) theme = in.getStringExtra(THEME);
         if (areas != null && areas.length >= 4) { lp.x = areas[0]; lp.y = areas[1]; lp.width = areas[2]; lp.height = areas[3]; }
         lp.windowAnimations = 0;
@@ -408,9 +484,18 @@ public class GhostActivity extends Activity {
         setFrame(in.getStringExtra(THEME));
         root.setPadding(bw, bw, bw, bw);
         try {
-            // size: Android's own scale times the Settings choice (60–150 %); 100 % = Android's own
-            int zoom = 100;   // fixed: Ghost Race always fits its window in landscape (size setting removed, 2026-11-12)
-            float density = zoom == 100 ? 0 : getResources().getDisplayMetrics().density * zoom / 100f;
+            // size: Android's own scale times the Settings choice; 100 % = Android's own
+            // (Air 2026-12-10, map at 2 frames/s) Settings → Ghost Race drawing size: 100 / 85 / 75 %. Fewer pixels to
+            // draw, but everything gets smaller (the engine can only scale it all). Set once per process, which ends
+            // when Ghost Race closes, so a change applies the next time it opens.
+            int zoom = new Prefs(this).ghostScale();
+            float sysDensity = getResources().getDisplayMetrics().density;
+            float density = zoom == 100 ? 0 : sysDensity * zoom / 100f;
+            android.util.DisplayMetrics dmx = getResources().getDisplayMetrics();
+            GhostLog.add(this, "open · drawing size " + zoom + "% (screen " + dmx.widthPixels + "x" + dmx.heightPixels
+                    + ", scale " + String.format(java.util.Locale.US, "%.2f", density == 0 ? sysDensity : density) + ")"
+                    + (noAreas ? " · reopened without window places" + (areas == null ? ", none saved" : ", used the last ones") : "")
+                    + (VideoActivity.live > 0 ? " · song video open" : ""));
             // landscape from the start, in the launcher's colour (Ghost Race reads both from the address)
             String t = in.getStringExtra(THEME);
             baseUrl = EngineHost.GHOST_URL + "?natee=1&natee-theme=" + (t == null ? "blue" : t);
@@ -445,10 +530,21 @@ public class GhostActivity extends Activity {
         root.addView(bAgain, al);
         bStop = Ui.chip(this, "■  Stop", false, th, v -> confirmStop());
         // the new Ghost Race has ■ and ⇲ next to its day/night button (2026-11-16): those reach us here
+        // (2026-12-10) the engine's page crashed or was stopped: logged, and once it has reopened, the window places,
+        // the page's layout and the REC / Play helper are all set again (it came back in a broken layout before)
+        if (gecko != null) gecko.onEvent = ev -> {
+            GhostLog.add(this, "⚠ page " + ev + " · " + modeName() + (VideoActivity.live > 0 ? " · song video open" : ""));
+            if (ev.startsWith("reopened")) { place(); relayoutSoon(); }
+        };
         if (gecko != null) gecko.onNatee = what -> {
             if ("stop".equals(what)) confirmStop();
             else if ("small".equals(what)) { mode = lastSlot(); place(); }
-            else if ("hello".equals(what)) { pageButtons = true; place(); }
+            else if ("hello".equals(what)) {
+                pageButtons = true; place(); relayoutSoon();
+                if (gecko != null) gecko.loadedOk();
+                GhostLog.add(this, "page loaded · " + modeName());
+            }
+            else if (what.startsWith("perf?")) perfLog(what);   // (2026-12-10) every 30 s from the page
             else if (what.startsWith("btn?")) {   // (2026-12-09) Rec. / Ghost run state, for ● REC and ▶ Play
                 android.net.Uri u = android.net.Uri.parse("x://y/" + what);
                 try { recState = Integer.parseInt(u.getQueryParameter("r")); } catch (Exception ignored) { }
@@ -573,6 +669,11 @@ public class GhostActivity extends Activity {
         try { unregisterReceiver(hideRx); } catch (Exception ignored) { }
         if (netCb != null) try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception ignored) { }
         if (gecko != null) gecko.close();
+        if (isFinishing()) {   // a normal close: clear the "running" mark (see onCreate)
+            //noinspection ResultOfMethodCallIgnored
+            new java.io.File(getFilesDir(), "ghost-running").delete();
+            GhostLog.add(this, "closed");
+        } else GhostLog.add(this, "window ended by Android (not closed by you)");
         super.onDestroy();
         // the Firefox engine is set up once per process: end this one so a new size applies next time
         // (this process only ever holds the Ghost Race window)

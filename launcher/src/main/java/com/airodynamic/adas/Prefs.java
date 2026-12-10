@@ -16,6 +16,10 @@ public final class Prefs {
     private final SharedPreferences p;
 
     public Prefs(Context c) { p = c.getSharedPreferences("adas_launcher", Context.MODE_PRIVATE); }
+    /** (Air 2026-12-10) Ghost Race drawing size: 100, 85 or 75 %. Smaller = fewer pixels to draw, but buttons and text
+     *  get smaller too (the Firefox engine can only scale everything). Applies the next time Ghost Race opens. */
+    public int ghostScale() { int s = p.getInt("ghostScale", 100); return s == 85 || s == 75 ? s : 100; }
+    public void setGhostScale(int s) { p.edit().putInt("ghostScale", s).apply(); }
     public android.content.SharedPreferences sp() { return p; }
     /** (2026-12-08) Netflix / YouTube picture-in-picture made big over Info + Engine by itself */
     public boolean pipBig() { return p.getBoolean("pipBig", true); }

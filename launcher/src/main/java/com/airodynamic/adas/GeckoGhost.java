@@ -153,15 +153,26 @@ final class GeckoGhost {
         status.post(() -> { status.setText(t == null ? "" : t); status.setVisibility(t == null ? View.GONE : View.VISIBLE); });
     }
 
+    /** (2026-12-10) what happened to the page, for Ghost Race's log: "crashed", "was stopped by Android", "reopened" */
+    java.util.function.Consumer<String> onEvent;
+    private void event(String e) { if (onEvent != null) view.post(() -> onEvent.accept(e)); }
+    /** the page loaded and said hello: a later crash may be reopened again (3 tries per good load, not per trip) */
+    void loadedOk() { restarts = 0; }
+
     /** The page's process ended (a black window before): open it again, up to 3 times. */
     private void restart(String why) {
+        event(why);
         if (restarts++ >= 3) { show("The page " + why + " — close and open again"); return; }
         show("The page " + why + " — reopening…");
         status.postDelayed(() -> {
             try {
                 if (!session.isOpen()) session.open(runtime);
+                // (2026-12-10: after a restart the page showed in a broken layout and took no taps) hand the view the
+                // session again, so the picture and the touches are joined to the new page process
+                try { view.releaseSession(); view.setSession(session); } catch (Throwable ignored) { }
                 session.loadUri(lastUrl);
-            } catch (Throwable t) { show("Couldn't reopen (" + t.getClass().getSimpleName() + ")"); }
+                event("reopened");
+            } catch (Throwable t) { show("Couldn't reopen (" + t.getClass().getSimpleName() + ")"); event("couldn't reopen: " + t.getClass().getSimpleName()); }
         }, 800);
     }
 
