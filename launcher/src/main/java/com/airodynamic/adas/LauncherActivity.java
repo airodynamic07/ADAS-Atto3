@@ -563,12 +563,24 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         super.onPause();
         if (engineHost != null) engineHost.setForeground(false);   // keep the engine sound going
         resumed = false;
-        // Ghost Race's own window is on top but the right window and graph are still visible: keep them live
-        if (engineHost != null && engineHost.ghostOpen()) { turnCam.setAllowed(false); feed.stop(); return; }
-        CarData.get(this).removeListener(this);
-        for (Panel p : panels) if (p != null) p.setActive(false);
+        // (Air 2026-12-12: right window froze while driving until Home was pressed) the launcher is "paused" whenever
+        // any other window is on top of it: Ghost Race's window, a picture-in-picture or big video, GBox... but the
+        // right window and graph are still on screen. They now stay live while the launcher can be seen at all, and
+        // only stop in onStop (the launcher fully covered). Before, they only stayed live for one Ghost Race case.
         turnCam.setAllowed(false);
         feed.stop();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        CarData.get(this).addListener(this);
+        for (Panel p : panels) if (p != null) p.setActive(true);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        CarData.get(this).removeListener(this);
+        for (Panel p : panels) if (p != null) p.setActive(false);
     }
 
     private int lastGear = -1;
