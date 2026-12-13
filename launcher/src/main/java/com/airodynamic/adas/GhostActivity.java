@@ -118,6 +118,15 @@ public class GhostActivity extends Activity {
             + "s.textContent='html[data-natee-mini] .map-area__eta{left:8px!important;right:auto!important;margin-left:0!important;"
             + "margin-right:0!important;max-width:calc(100vw - 130px)!important;justify-content:flex-start!important}';"
             + "(d.head||d.documentElement).appendChild(s);}"
+            // (Air 2026-12-13: fine with only the traffic ghost, slow with own ghosts) no endless blinking / pulsing
+            + "if(!d.getElementById('nl-calm')){var c=d.createElement('style');c.id='nl-calm';"
+            + "c.textContent='.map-marker-glow,.speed-graph__head-glow,.maplibregl-user-location-dot:before{animation:none!important}"
+            + ".car-exhaust__puff{animation:none!important;opacity:0!important}';"
+            + "(d.head||d.documentElement).appendChild(c);}"
+            // each racing ghost ticks every 0.1 s and redraws the whole map screen each time: 0.5 s instead (only the
+            // ghost timers use 0.1 s in the car; they use the real clock, so position and gaps stay right)
+            + "if(!window.__nlSlowGhost){window.__nlSlowGhost=1;var si=window.setInterval;"
+            + "window.setInterval=function(f,ms){var a=[].slice.call(arguments);if(ms===100)a[1]=500;return si.apply(window,a);};}"
             + "if(window.__nlBtn)return;"
             + "function pr(w){var p=d.querySelector('.control-bar__pair--'+w);return p?p.querySelectorAll('button'):[];}"
             + "window.__nlBtn=function(w,a){var b=pr(w);if(b.length<2)return;"
