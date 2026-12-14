@@ -123,10 +123,12 @@ public class GhostActivity extends Activity {
             + "c.textContent='.map-marker-glow,.speed-graph__head-glow,.maplibregl-user-location-dot:before{animation:none!important}"
             + ".car-exhaust__puff{animation:none!important;opacity:0!important}';"
             + "(d.head||d.documentElement).appendChild(c);}"
-            // each racing ghost ticks every 0.1 s and redraws the whole map screen each time: 0.5 s instead (only the
-            // ghost timers use 0.1 s in the car; they use the real clock, so position and gaps stay right)
+            // each ghost racing you while you drive ticks every 0.1 s and redraws the whole map screen each time: 0.5 s
+            // instead (it uses the real clock, so position and gaps stay right). Only that timer (its code is the only
+            // one with the word ghostLivePosition): Ghost run replays stay smooth (Air 2026-12-14: replay ghosts jumped)
             + "if(!window.__nlSlowGhost){window.__nlSlowGhost=1;var si=window.setInterval;"
-            + "window.setInterval=function(f,ms){var a=[].slice.call(arguments);if(ms===100)a[1]=500;return si.apply(window,a);};}"
+            + "window.setInterval=function(f,ms){var a=[].slice.call(arguments);"
+            + "if(ms===100&&typeof f==='function'&&String(f).indexOf('ghostLivePosition')>=0)a[1]=500;return si.apply(window,a);};}"
             + "if(window.__nlBtn)return;"
             + "function pr(w){var p=d.querySelector('.control-bar__pair--'+w);return p?p.querySelectorAll('button'):[];}"
             + "window.__nlBtn=function(w,a){var b=pr(w);if(b.length<2)return;"
@@ -146,7 +148,18 @@ public class GhostActivity extends Activity {
             + "sd('perf?f='+(fr/dt).toFixed(1)+'&s='+sl+'&h='+(d.hidden?1:0));fr=0;sl=0;lt=0;},30000);"
             + "})();void 0";
     /** a moment after the # change, so this never cuts that change short */
-    private void injectMini() { if (frame != null) frame.postDelayed(() -> { if (gecko != null) gecko.load(MINI_JS); }, 700); }
+    /** (Air 2026-12-14) Settings → Launcher → navigation tilt 30°: Ghost Race's map can't tilt past 30°. Its navigation
+     *  camera measures the real map when it picks the zoom, so the view still fits. Waits until the map exists. */
+    private static final String TILT30 = "(function(){var n=0;function f(){var m=window.__grMap;"
+            + "if(m&&m.setMaxPitch){if(m.getMaxPitch()!==30)m.setMaxPitch(30);return;}if(++n<60)setTimeout(f,1000);}f();})();";
+    private boolean tilt30;
+    private void injectMini() {
+        if (frame != null) frame.postDelayed(() -> {
+            if (gecko == null) return;
+            // one javascript: load (two in a row could cut each other short): MINI_JS ends with "void 0"
+            gecko.load(tilt30 ? MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + TILT30 + "void 0" : MINI_JS);
+        }, 700);
+    }
     private void pressPage(String which, String act) {
         if (gecko != null) gecko.load("javascript:window.__nlBtn&&window.__nlBtn('" + which + "','" + act + "');void 0");
     }
@@ -498,6 +511,7 @@ public class GhostActivity extends Activity {
             // draw, but everything gets smaller (the engine can only scale it all). Set once per process, which ends
             // when Ghost Race closes, so a change applies the next time it opens.
             int zoom = new Prefs(this).ghostScale();
+            tilt30 = new Prefs(this).ghostTilt30();
             float sysDensity = getResources().getDisplayMetrics().density;
             float density = zoom == 100 ? 0 : sysDensity * zoom / 100f;
             android.util.DisplayMetrics dmx = getResources().getDisplayMetrics();

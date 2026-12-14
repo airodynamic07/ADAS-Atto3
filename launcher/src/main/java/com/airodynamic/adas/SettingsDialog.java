@@ -449,6 +449,14 @@ public final class SettingsDialog {
         }
         gLauncher.addView(gs);
 
+        // (Air 2026-12-14) a flatter navigation view: less ground toward the horizon = fewer map pieces to load and draw
+        section(c, gLauncher, th, "Ghost Race navigation tilt: " + (prefs.ghostTilt30() ? "30° (lighter)" : "Ghost Race's own 42° / 55°")
+                + " · applies when Ghost Race opens next");
+        LinearLayout gt = row(c);
+        gt.addView(Ui.chip(c, "Ghost Race's own", !prefs.ghostTilt30(), th, v -> { prefs.setGhostTilt30(false); redo.run(); }), weight(c));
+        gt.addView(Ui.chip(c, "30° lighter", prefs.ghostTilt30(), th, v -> { prefs.setGhostTilt30(true); redo.run(); }), weight(c));
+        gLauncher.addView(gt);
+
         // DRL button showed OFF always (2026-11-12): learn which reading follows the DRL switch
         section(c, gDev, th, "DRL button: " + (Prefs.drlKey(c).isEmpty() ? "reading not found yet" : "using " + Prefs.drlKey(c).replaceAll(".*\\|(get)?", "").replaceAll("\\|-1$", "")));
         LinearLayout dl = row(c);

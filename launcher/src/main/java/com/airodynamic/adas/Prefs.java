@@ -20,6 +20,9 @@ public final class Prefs {
      *  get smaller too (the Firefox engine can only scale everything). Applies the next time Ghost Race opens. */
     public int ghostScale() { int s = p.getInt("ghostScale", 100); return s == 85 || s == 75 ? s : 100; }
     public void setGhostScale(int s) { p.edit().putInt("ghostScale", s).apply(); }
+    /** (Air 2026-12-14) navigation tilt capped at 30° (Ghost Race itself offers 42° / 55°): fewer map pieces at speed */
+    public boolean ghostTilt30() { return p.getBoolean("ghostTilt30", false); }
+    public void setGhostTilt30(boolean b) { p.edit().putBoolean("ghostTilt30", b).apply(); }
     public android.content.SharedPreferences sp() { return p; }
     /** (2026-12-08) Netflix / YouTube picture-in-picture made big over Info + Engine by itself */
     public boolean pipBig() { return p.getBoolean("pipBig", true); }
