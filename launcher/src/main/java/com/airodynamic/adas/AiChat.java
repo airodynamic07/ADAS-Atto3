@@ -286,7 +286,7 @@ public final class AiChat extends Service {
 
     /** Finished talking: Gemini answers straight away. Nothing heard: say so, nothing is sent. */
     private final Runnable resumeMusic = this::resumeMusicNow;
-    private void resumeMusicNow() { final CarControl cc = control; if (!talking && cc != null) new Thread(cc::resumeAfterListening).start(); }
+    private void resumeMusicNow() { final CarControl cc = control; if (!talking && cc != null) musicQ.execute(cc::resumeAfterListening); }
 
     private void finishTalk() {
         if (!talking) return;
@@ -1114,7 +1114,25 @@ public final class AiChat extends Service {
     /** (Air 2026-12-04: "her voice is far too low, even with no music") the volume is only turned down when music is
      *  really playing; with no music her voice plays at the normal volume. Checked when you start talking. */
     private volatile boolean musicOn = true, musicAtStart = true;
+    /** (Air 2026-12-14: "AI voice volume is too low when I play music") her voice plays on the same car volume as the
+     *  music, so turning that volume down to make the music quieter turned HER down too, and the boost back is mostly
+     *  held back by the anti-crackle limiter. Now the music app is PAUSED while she listens and speaks (her voice stays
+     *  at full normal loudness) and plays again when she has finished. Only what can't be paused (the song video
+     *  window, an app without play / pause) is still turned down as before. One queue, so a pause never lands after
+     *  the play that follows it. */
+    private static final java.util.concurrent.ExecutorService musicQ = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int duckGen;
     private void duckTo(float wantDb) {
+        final CarControl cc = control;
+        if (cc == null) { duckVolume(wantDb); return; }
+        final int gen = duckGen;
+        musicQ.execute(() -> {
+            cc.pauseForListening();
+            try { Thread.sleep(500); } catch (InterruptedException ignored) { }   // the music app takes a moment to pause
+            if (cc.musicPlaying()) main.post(() -> { if (gen == duckGen) duckVolume(wantDb); });   // still playing: can't be paused
+        });
+    }
+    private void duckVolume(float wantDb) {
         if (!musicOn && savedVol <= 0) return;
         try {
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -1143,6 +1161,9 @@ public final class AiChat extends Service {
         } catch (Throwable ignored) { }
     }
     private void duckOff() {
+        duckGen++;
+        final CarControl cc = control;
+        if (cc != null) musicQ.execute(cc::resumeAfterListening);   // the music she paused plays again
         try {
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
             if (duckReq != null) am.abandonAudioFocusRequest(duckReq);
@@ -1171,7 +1192,7 @@ public final class AiChat extends Service {
         if (!chatting) return;
         chatting = false; ready = false; speaking = false; talking = false; activityOpen = false; pendingTalk = false; autoEnd = false; awaitingAnswer = false; modelTurnOpen = false;
         duckOff();
-        if (control != null) new Thread(() -> control.resumeAfterListening()).start();
+        // (the music she paused plays again in duckOff above)
         main.removeCallbacks(hideLater);
         if (ws != null) { try { ws.close(1000, "bye"); } catch (Throwable ignored) { } ws = null; }
         playQ.clear();

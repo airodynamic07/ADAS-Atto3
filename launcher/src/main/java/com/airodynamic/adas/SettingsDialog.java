@@ -253,7 +253,7 @@ public final class SettingsDialog {
         }), weight(c));
         gVoice.addView(vmRow);
         // (Air 2026-12-06) music level while she speaks
-        section(c, gVoice, th, "Music while she speaks (only when music is playing)");
+        section(c, gVoice, th, "While she listens and speaks, music pauses and plays again after. Song video (can't pause) while she speaks:");
         LinearLayout dk = row(c);
         String[] dkN = {"A little lower", "Lower", "Much lower", "Very low"}; int[] dkV = {6, 10, 14, 20};
         for (int i = 0; i < 4; i++) { final int v2 = dkV[i]; dk.addView(Ui.chip(c, dkN[i], prefs.duckSpeakDb() == v2, th, v -> { prefs.setDuckSpeakDb(v2); redo.run(); }), weight(c)); }
