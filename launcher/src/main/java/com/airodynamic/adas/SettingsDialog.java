@@ -440,7 +440,7 @@ public final class SettingsDialog {
 
         // (Air 2026-12-10: map at 2 frames/s while driving) draw Ghost Race with fewer pixels; the engine can only
         // scale everything, so buttons and text get smaller too. Applies the next time Ghost Race opens.
-        section(c, gLauncher, th, "Ghost Race drawing size: " + prefs.ghostScale() + " %"
+        section(c, gLauncher, th, "Ghost Race map resolution: " + prefs.ghostScale() + " %"
                 + (prefs.ghostScale() == 100 ? " (normal)" : " (lighter, smaller buttons)") + " · applies when Ghost Race opens next");
         LinearLayout gs = row(c);
         for (int gsc : new int[]{100, 85, 75}) {
@@ -556,7 +556,7 @@ public final class SettingsDialog {
                 {"cam", "📷  Cameras", "turn-signal camera, side picture", gCam},
                 {"graph", "📈  Graphs & units", "bottom graph averages, tyre pressure unit", gGraph},
                 {"music", "🎵  Music & video", "song video while driving", gMusic},
-                {"launcher", "🏠  Launcher", "swap left and right, Home app", gLauncher},
+                {"launcher", "🏠  Launcher", "swap left and right, Home app, Ghost Race map resolution", gLauncher},
                 {"care", "🔧  Car care" + (CarCare.anyDue(c) ? "  ●" : ""), "maintenance reminders, charging prices, petrol car to compare", gCare},
                 {"about", "ℹ️  About & updates", "version, check for updates", gAbout},
                 {"dev", "🛠  Developer", "readings finders, trip check, crash log, reports (not needed day to day)", gDev}};
