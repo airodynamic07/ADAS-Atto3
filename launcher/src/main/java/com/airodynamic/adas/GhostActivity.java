@@ -153,6 +153,17 @@ public class GhostActivity extends Activity {
             + "sd('perf?f='+(fr/dt).toFixed(1)+'&s='+sl+'&h='+(d.hidden?1:0));fr=0;sl=0;lt=0;},30000);"
             + "})();void 0";
     /** a moment after the # change, so this never cuts that change short */
+    /** (Air 2026-12-15) the small window also shows Ghost Race's own first two cards (Time gap, Distance diff) over the map,
+     *  bottom left and right above the buttons: the same cards, so a tap switches them as in the big window. G = a card. */
+    private static final String CARDS_JS = "if(!document.getElementById('nl-cards')){var kc=document.createElement('style');kc.id='nl-cards';kc.textContent='"
+            + "G{position:fixed!important;z-index:9001!important;bottom:70px!important;width:130px!important;max-width:36vw!important;height:56px!important;min-height:0!important;box-sizing:border-box!important;"
+            + "margin:0!important;padding:5px 8px!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important;background:var(--bg-card)!important;border-radius:12px!important;overflow:hidden!important}"
+            + "G:nth-child(1){left:8px!important;right:auto!important}"
+            + "G:nth-child(2){right:8px!important;left:auto!important}"
+            + "G .data-card__label{font-size:12px!important;line-height:1.2!important}"
+            + "G .data-card__value{font-size:18px!important;font-weight:700!important;line-height:1.15!important}"
+            + "G .data-card__switch{top:auto!important;bottom:7px!important;right:7px!important;font-size:10px!important;padding:0!important;border:0!important;background:none!important;letter-spacing:-0.3px}"
+            + "'.replace(/G(?=[ {.:])/g,'html[data-natee-mini] .app-shell .data-grid>.data-card:nth-child(-n+2)');(document.head||document.documentElement).appendChild(kc);}";
     /** (Air 2026-12-15: the buttons on the left are too small) Ghost Race's left bar: 86 wide instead of 50, and the buttons
      *  share its whole height (about 40 high, 55 while recording, instead of 24-32). Aa / 3D / tilt / smoothness sit two in
      *  a row to make that room. G stands for the bar. */
@@ -227,7 +238,7 @@ public class GhostActivity extends Activity {
         if (frame != null) frame.postDelayed(() -> {
             if (gecko == null) return;
             // one javascript: load (two in a row could cut each other short): MINI_JS ends with "void 0"
-            gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + mapJs() + ROUTE_JS + SIDE_JS + "void 0");
+            gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + mapJs() + ROUTE_JS + SIDE_JS + CARDS_JS + "void 0");
         }, 700);
     }
     private void pressPage(String which, String act) {
