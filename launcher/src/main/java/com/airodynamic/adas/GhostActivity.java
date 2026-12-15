@@ -153,6 +153,43 @@ public class GhostActivity extends Activity {
             + "sd('perf?f='+(fr/dt).toFixed(1)+'&s='+sl+'&h='+(d.hidden?1:0));fr=0;sl=0;lt=0;},30000);"
             + "})();void 0";
     /** a moment after the # change, so this never cuts that change short */
+    /** (Air 2026-12-15) Ghost Race's ◎ button (top right, under day / night) is now "whole route": tap = the whole route,
+     *  flat and north-up, and Ghost Race's automatic camera is held (the map can still be moved by hand); tap again, or
+     *  the navigation button = back to following the car. With a destination: that route and the car; else the chosen
+     *  ghosts' trips; else this drive. A longer new route is fitted again. No route at all: ◎ works as before. */
+    private static final String ROUTE_JS = "if(!window.__nlOv){window.__nlOv=1;(function(){"
+            + "var d=document,H=d.documentElement,on=null,fit=null;"
+            + "var s=d.createElement('style');s.textContent='.map-area__recenter{font-size:0!important}.map-area__recenter::before{content:\"\";display:block;"
+            + "flex:none;margin:auto;width:22px;height:22px;background:currentColor;mask:url(\"data:image/svg+xml;"
+            + "utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 24 24\\' fill=\\'none\\' stroke=\\'black\\' stroke-width=\\'2.2\\' stroke-linecap=\\'round\\' "
+            + "stroke-linejoin=\\'round\\'><path d=\\'M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 16l4-5 3 3 3-6\\'/></svg>\") center/contain no-repeat}html[data-nl-ov] "
+            + ".map-area__recenter{background:rgb(59,130,246)!important;color:white!important}';"
+            + "(d.head||H).appendChild(s);"
+            + "function pts(m,id){var r=[];try{var q=m.getSource(id),g=q&&q.serialize().data;if(g&&g.geojson)g=g.geojson;(function w(c){if(!c)return;"
+            + "if(typeof c[0]==='number')r.push(c);else c.forEach(w);})(g&&(g.geometry?g.geometry.coordinates:null));}catch(e){}return r;}"
+            + "function box(m){var p=pts(m,'traffic-ghost-route-casing'),t=pts(m,'live-trail');"
+            + "if(p.length<2)['ghost-route','extra-ghost-route-0','extra-ghost-route-1','extra-ghost-route-2'].forEach(function(i){p=p.concat(pts(m,i));});"
+            + "if(p.length<2)p=t;else if(t.length)p=p.concat([t[t.length-1]]);"
+            + "if(p.length<2)return null;var b=[180,90,-180,-90];p.forEach(function(c){b[0]=Math.min(b[0],c[0]);b[1]=Math.min(b[1],c[1]);b[2]=Math.max(b[2],c[0]);"
+            + "b[3]=Math.max(b[3],c[1]);});return b;}"
+            + "var P=Object.getPrototypeOf,N=['jumpTo','easeTo','flyTo','fitBounds','setZoom','setPadding'];"
+            + "function go(m,b){var z=P(m),c=m.getContainer(),w=c.clientWidth,h=c.clientHeight;fit=b;"
+            + "z.setPadding.call(m,{top:0,bottom:0,left:0,right:0});"
+            + "var k=z.cameraForBounds.call(m,[[b[0],b[1]],[b[2],b[3]]],{bearing:0,maxZoom:16,padding:{top:Math.min(100,h*0.22),bottom:Math.min(50,h*0.12),left:Math."
+            + "min(130,w*0.16),right:Math.min(80,w*0.12)}});"
+            + "if(k)z.jumpTo.call(m,{center:k.center,zoom:k.zoom,bearing:0,pitch:0});}"
+            + "function free(m){N.forEach(function(n){delete m[n];});}"
+            + "function start(){var m=window.__grMap,b=m&&box(m);if(!b)return false;on=m;N.forEach(function(n){m[n]=function(){return m;};});"
+            + "H.setAttribute('data-nl-ov','1');go(m,b);return true;}"
+            + "function stop(){if(on)free(on);on=null;fit=null;H.removeAttribute('data-nl-ov');}"
+            + "d.addEventListener('click',function(e){if(!e.target.closest)return;var b=e.target.closest('.map-area__recenter');"
+            + "if(!b){if(on&&e.target.closest('.map-area__nav-toggle'))stop();return;}"
+            + "if(on){stop();return;}"
+            + "if(start()){e.stopImmediatePropagation();e.preventDefault();}},true);"
+            + "setInterval(function(){if(!on)return;var m=window.__grMap;if(m!==on){free(on);on=null;if(!m||!start())stop();return;}"
+            + "var b=box(m),f=fit;if(b&&(b[0]<f[0]-0.002||b[1]<f[1]-0.002||b[2]>f[2]+0.002||b[3]>f[3]+0.002))go(m,b);},3000);"
+            + "window.addEventListener('resize',function(){setTimeout(function(){if(on&&fit)go(on,fit);},600);});"
+            + "})();}";
     /** (Air 2026-12-15: at 85 % all buttons and text were too small) Settings → Launcher, set on Ghost Race's map only:
      *  - map resolution 85 / 75 %: the map picture is drawn with fewer pixels and stretched; buttons, text and cards keep
      *    their normal size. (Before, the whole page was scaled, and the map even got more pixels to draw.)
@@ -171,7 +208,7 @@ public class GhostActivity extends Activity {
         if (frame != null) frame.postDelayed(() -> {
             if (gecko == null) return;
             // one javascript: load (two in a row could cut each other short): MINI_JS ends with "void 0"
-            gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + mapJs() + "void 0");
+            gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + mapJs() + ROUTE_JS + "void 0");
         }, 700);
     }
     private void pressPage(String which, String act) {
