@@ -153,6 +153,25 @@ public class GhostActivity extends Activity {
             + "sd('perf?f='+(fr/dt).toFixed(1)+'&s='+sl+'&h='+(d.hidden?1:0));fr=0;sl=0;lt=0;},30000);"
             + "})();void 0";
     /** a moment after the # change, so this never cuts that change short */
+    /** (Air 2026-12-15: the buttons on the left are too small) Ghost Race's left bar: 86 wide instead of 50, and the buttons
+     *  share its whole height (about 40 high, 55 while recording, instead of 24-32). Aa / 3D / tilt / smoothness sit two in
+     *  a row to make that room. G stands for the bar. */
+    private static final String SIDE_JS = "if(!document.getElementById('nl-side')){var sc=document.createElement('style');sc.id='nl-side';sc.textContent='"
+            + "G{width:86px!important;display:grid!important;grid-template-columns:1fr 1fr;grid-template-rows:auto;grid-auto-rows:minmax(27px,62px);align-content:start;gap:5px!important;overflow-y:auto!important;scrollbar-width:none}"
+            + "G .top-bar,G .top-bar__icons,G .view-tabs{display:contents!important}"
+            + "G .competitor-card,G .icon-button,G .view-tabs__tab{grid-column:span 2}"
+            + "G .icon-button,G .view-tabs__tab,G .view-tabs .view-tabs__settings{height:auto!important;min-height:0!important;padding:0 2px!important;font-size:22px!important;display:flex!important;align-items:center;justify-content:center;border-radius:10px!important}"
+            + "G .top-bar__icons .top-bar__settings{display:none!important}"
+            + "G .icon-button svg{width:22px;height:22px}"
+            + "G .view-tabs .view-tabs__tab{font-size:15px!important}"
+            + "G .view-tabs .view-tabs__settings~.view-tabs__settings{grid-column:span 1;font-size:15px!important}"
+            + "G .competitor-card{flex-direction:row!important;flex-wrap:wrap!important;gap:5px!important}"
+            + "G .competitor-card__main{padding:5px 6px!important}"
+            + "G .competitor-card__title{font-size:14px!important}"
+            + "G .competitor-card__subtitle{font-size:12px!important}"
+            + "G .competitor-card__extra-badge{flex:1 1 0!important;text-align:center;font-size:15px!important;padding:5px 0!important}"
+            + "G .competitor-card__clear{flex:1 1 0!important;width:auto!important;height:32px!important;font-size:17px!important}"
+            + "'.replace(/G(?=[ {])/g,'html[data-natee] .app-shell--landscape .landscape-group--top');(document.head||document.documentElement).appendChild(sc);}";
     /** (Air 2026-12-15) Ghost Race's ◎ button (top right, under day / night) is now "whole route": tap = the whole route,
      *  flat and north-up, and Ghost Race's automatic camera is held (the map can still be moved by hand); tap again, or
      *  the navigation button = back to following the car. With a destination: that route and the car; else the chosen
@@ -208,7 +227,7 @@ public class GhostActivity extends Activity {
         if (frame != null) frame.postDelayed(() -> {
             if (gecko == null) return;
             // one javascript: load (two in a row could cut each other short): MINI_JS ends with "void 0"
-            gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + mapJs() + ROUTE_JS + "void 0");
+            gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + mapJs() + ROUTE_JS + SIDE_JS + "void 0");
         }, 700);
     }
     private void pressPage(String which, String act) {
