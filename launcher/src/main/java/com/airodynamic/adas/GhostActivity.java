@@ -148,16 +148,25 @@ public class GhostActivity extends Activity {
             + "sd('perf?f='+(fr/dt).toFixed(1)+'&s='+sl+'&h='+(d.hidden?1:0));fr=0;sl=0;lt=0;},30000);"
             + "})();void 0";
     /** a moment after the # change, so this never cuts that change short */
-    /** (Air 2026-12-14) Settings → Launcher → navigation tilt 30°: Ghost Race's map can't tilt past 30°. Its navigation
-     *  camera measures the real map when it picks the zoom, so the view still fits. Waits until the map exists. */
-    private static final String TILT30 = "(function(){var n=0;function f(){var m=window.__grMap;"
-            + "if(m&&m.setMaxPitch){if(m.getMaxPitch()!==30)m.setMaxPitch(30);return;}if(++n<60)setTimeout(f,1000);}f();})();";
+    /** (Air 2026-12-15: at 85 % all buttons and text were too small) Settings → Launcher, set on Ghost Race's map only:
+     *  - map resolution 85 / 75 %: the map picture is drawn with fewer pixels and stretched; buttons, text and cards keep
+     *    their normal size. (Before, the whole page was scaled, and the map even got more pixels to draw.)
+     *  - navigation tilt 30°: the map can't tilt past 30°; the navigation camera measures the real map for its zoom.
+     *  Checked every 3 s, so a map that Ghost Race makes again gets them too. */
+    private int mapPct = 100;
     private boolean tilt30;
+    private String mapJs() {
+        if (mapPct == 100 && !tilt30) return "";
+        return "if(!window.__nlMap){window.__nlMap=1;var mf=function(){var m=window.__grMap;if(!m)return;try{"
+                + (mapPct == 100 ? "" : "if(m.getPixelRatio()!==" + (mapPct / 100f) + ")m.setPixelRatio(" + (mapPct / 100f) + ");")
+                + (tilt30 ? "if(m.getMaxPitch()!==30)m.setMaxPitch(30);" : "")
+                + "}catch(e){}};mf();setInterval(mf,3000);}";
+    }
     private void injectMini() {
         if (frame != null) frame.postDelayed(() -> {
             if (gecko == null) return;
             // one javascript: load (two in a row could cut each other short): MINI_JS ends with "void 0"
-            gecko.load(tilt30 ? MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + TILT30 + "void 0" : MINI_JS);
+            gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + mapJs() + "void 0");
         }, 700);
     }
     private void pressPage(String which, String act) {
@@ -507,15 +516,14 @@ public class GhostActivity extends Activity {
         root.setPadding(bw, bw, bw, bw);
         try {
             // size: Android's own scale times the Settings choice; 100 % = Android's own
-            // (Air 2026-12-10, map at 2 frames/s) Settings → Ghost Race drawing size: 100 / 85 / 75 %. Fewer pixels to
-            // draw, but everything gets smaller (the engine can only scale it all). Set once per process, which ends
-            // when Ghost Race closes, so a change applies the next time it opens.
-            int zoom = new Prefs(this).ghostScale();
+            // The page itself always stays at 100 % (Air 2026-12-15); Settings → map resolution is set on the map (mapJs)
+            int zoom = 100;
+            mapPct = new Prefs(this).ghostScale();
             tilt30 = new Prefs(this).ghostTilt30();
             float sysDensity = getResources().getDisplayMetrics().density;
             float density = zoom == 100 ? 0 : sysDensity * zoom / 100f;
             android.util.DisplayMetrics dmx = getResources().getDisplayMetrics();
-            GhostLog.add(this, "open · drawing size " + zoom + "% (screen " + dmx.widthPixels + "x" + dmx.heightPixels
+            GhostLog.add(this, "open · map resolution " + mapPct + "%" + (tilt30 ? ", tilt 30" : "") + " (screen " + dmx.widthPixels + "x" + dmx.heightPixels
                     + ", scale " + String.format(java.util.Locale.US, "%.2f", density == 0 ? sysDensity : density) + ")"
                     + (noAreas ? " · reopened without window places" + (areas == null ? ", none saved" : ", used the last ones") : "")
                     + (VideoActivity.live > 0 ? " · song video open" : ""));

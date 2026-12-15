@@ -438,10 +438,9 @@ public final class SettingsDialog {
         }), weight(c));
         gLauncher.addView(lw);
 
-        // (Air 2026-12-10: map at 2 frames/s while driving) draw Ghost Race with fewer pixels; the engine can only
-        // scale everything, so buttons and text get smaller too. Applies the next time Ghost Race opens.
+        // draw only Ghost Race's map with fewer pixels; buttons and text keep their size (Air 2026-12-15)
         section(c, gLauncher, th, "Ghost Race map resolution: " + prefs.ghostScale() + " %"
-                + (prefs.ghostScale() == 100 ? " (normal)" : " (lighter, smaller buttons)") + " · applies when Ghost Race opens next");
+                + (prefs.ghostScale() == 100 ? " (normal)" : " (lighter, map a little softer, buttons stay normal)") + " · applies when Ghost Race opens next");
         LinearLayout gs = row(c);
         for (int gsc : new int[]{100, 85, 75}) {
             gs.addView(Ui.chip(c, gsc == 100 ? "100 % normal" : gsc + " %", prefs.ghostScale() == gsc, th,
