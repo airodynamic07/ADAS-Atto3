@@ -140,8 +140,13 @@ public class GhostActivity extends Activity {
             + "return p.indexOf('M9 6v12')===0?1:(p.indexOf('M7 5.5')===0?2:0);}"
             + "function sd(m){var f=d.createElement('iframe');f.style.display='none';f.src='natee://'+m;"
             + "d.body.appendChild(f);setTimeout(function(){f.remove();},2000);}"
-            + "var last='';setInterval(function(){var m='btn?r='+st(pr('drive'))+'&g='+st(pr('ghost'));"
-            + "if(m!==last){last=m;sd(m);}},1000);"
+            // with the running times in seconds (rt: what its Rec. button shows, gt: counted here, pauses left out); sent
+            // when a state changes and every 30 s, the launcher counts in between
+            + "function rs(){var e=d.querySelector('.control-button__rec-duration');var t=e?e.textContent.trim():'';"
+            + "return /^[0-9]+(:[0-9]+)+$/.test(t)?t.split(':').reduce(function(a,x){return a*60+(+x);},0):0;}"
+            + "var last='',gs=0,gl=Date.now(),sn=0;setInterval(function(){var r=st(pr('drive')),g=st(pr('ghost')),now=Date.now();"
+            + "if(g===1)gs+=now-gl;else if(g<1)gs=0;gl=now;var m='btn?r='+r+'&g='+g;"
+            + "if(m!==last||((r===1||g===1)&&now-sn>30000)){last=m;sn=now;sd(m+'&rt='+rs()+'&gt='+Math.round(gs/1000));}},1000);"
             // (2026-12-10) Ghost Race log: frames drawn per second and frames slower than 0.2 s, every 30 s
             + "var fr=0,sl=0,lt=0,t0=Date.now();function tk(t){fr++;if(lt&&t-lt>200)sl++;lt=t;requestAnimationFrame(tk);}"
             + "requestAnimationFrame(tk);setInterval(function(){var dt=Math.max(1,(Date.now()-t0)/1000);t0=Date.now();"
@@ -172,18 +177,47 @@ public class GhostActivity extends Activity {
     private void pressPage(String which, String act) {
         if (gecko != null) gecko.load("javascript:window.__nlBtn&&window.__nlBtn('" + which + "','" + act + "');void 0");
     }
-    /** the two buttons show what Ghost Race is doing: ● recording / ▶ ghost running, ⏸ paused */
+    // (Air 2026-12-15) the running time under ● and ▶ in the small window: seconds at recAt / ghostAt, counted on here
+    private int recSec, ghostSec;
+    private long recAt, ghostAt;
+    private static String clock(int sec, boolean running, long at) {
+        long t = sec + (running ? (android.os.SystemClock.elapsedRealtime() - at) / 1000 : 0);
+        return String.format(java.util.Locale.US, "%d:%02d", t / 60, t % 60);   // minutes:seconds, like Ghost Race's own
+    }
+    private final Runnable recPlayTick = new Runnable() { @Override public void run() {
+        frame.removeCallbacks(this);
+        drawRecPlay();
+        if (shownNow && mode != 0 && (recState == 1 || ghostState == 1)) frame.postDelayed(this, 1000);
+    } };
+    /** icon alone, or icon with the time under it (the button grows a little then) */
+    private void face(android.widget.Button b, String icon, String time) {
+        boolean t = time != null;
+        int w = Ui.dp(this, t ? 46 : 40), h = Ui.dp(this, t ? 50 : 40);
+        android.view.ViewGroup.LayoutParams lp = b.getLayoutParams();
+        if (lp != null && (lp.width != w || lp.height != h)) { lp.width = w; lp.height = h; b.setLayoutParams(lp); }
+        if (!t) { b.setText(icon); return; }
+        android.text.SpannableString sp = new android.text.SpannableString(icon + "\n" + time);
+        sp.setSpan(new android.text.style.RelativeSizeSpan(0.72f), icon.length() + 1, sp.length(), 0);
+        b.setText(sp);
+    }
+    /** the two buttons show what Ghost Race is doing: ● recording / ▶ ghost running, ⏸ paused, with the time */
     private void drawRecPlay() {
         if (bRec == null || bPlay == null) return;
-        bRec.setText(recState == 2 ? "⏸" : "●");
-        bRec.setTextColor(recState == 1 ? Color.WHITE : 0xFFFF4D5A);
+        face(bRec, recState == 2 ? "⏸" : "●", recState > 0 ? clock(recSec, recState == 1, recAt) : null);
+        bRec.setTextColor(recState > 0 ? Color.WHITE : 0xFFFF4D5A);
         bRec.setBackground(Ui.round(recState == 1 ? 0xFFE5202E : 0xE63A1418, recState == 2 ? 0xFFFF4D5A : 0, 10, this));
         bRec.setAlpha(recState < 0 ? 0.4f : 1f);
         // (Air 2026-12-10) always solid green, never see-through: bright green while the ghost runs, ⏸ when paused
-        bPlay.setText(ghostState == 2 ? "⏸" : "▶");
+        face(bPlay, ghostState == 2 ? "⏸" : "▶", ghostState > 0 ? clock(ghostSec, ghostState == 1, ghostAt) : null);
         bPlay.setTextColor(ghostState == 1 ? 0xFF06200F : Color.WHITE);
         bPlay.setBackground(Ui.round(ghostState == 1 ? 0xFF4ADE80 : 0xFF16A34A, ghostState == 2 ? 0xFF4ADE80 : 0, 10, this));
         bPlay.setAlpha(1f);
+    }
+    /** ▶: Ghost Race has no Ghost run to start while it records, or before a trip is chosen: say so */
+    private void playTap() {
+        if (ghostState >= 0) { pressPage("ghost", "tap"); return; }
+        android.widget.Toast.makeText(this, recState > 0 ? "Ghost run can't start while recording"
+                : "Choose a trip (ghost) in the big Ghost Race window first", android.widget.Toast.LENGTH_LONG).show();
     }
 
     private boolean pageButtons;
@@ -277,6 +311,7 @@ public class GhostActivity extends Activity {
         bMoveR.setVisibility(big || si >= sn - 1 ? android.view.View.GONE : android.view.View.VISIBLE);
         if (bRec != null) bRec.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
         if (bPlay != null) bPlay.setVisibility(big ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (!big && frame != null) recPlayTick.run();   // the running times go on counting
         tellSlot(mode);
         String sh = shareHash == null ? "" : shareHash;
         shareHash = null;
@@ -477,6 +512,7 @@ public class GhostActivity extends Activity {
             gecko.load("javascript:window.__nateeHide&&window.__nateeHide(false);window.__nateeMini=false;void 0");
         }
         startFeed();
+        if (frame != null) recPlayTick.run();
         relayoutSoon();   // (2026-12-10) back from the tiny hidden window: lay the page out at the real size again
     }
 
@@ -580,7 +616,10 @@ public class GhostActivity extends Activity {
                 android.net.Uri u = android.net.Uri.parse("x://y/" + what);
                 try { recState = Integer.parseInt(u.getQueryParameter("r")); } catch (Exception ignored) { }
                 try { ghostState = Integer.parseInt(u.getQueryParameter("g")); } catch (Exception ignored) { }
-                drawRecPlay();
+                recAt = ghostAt = android.os.SystemClock.elapsedRealtime();
+                try { recSec = Integer.parseInt(u.getQueryParameter("rt")); } catch (Exception e) { recSec = 0; }
+                try { ghostSec = Integer.parseInt(u.getQueryParameter("gt")); } catch (Exception e) { ghostSec = 0; }
+                recPlayTick.run();
             }
             else if ("paste".equals(what)) {   // (2026-12-05) 📋 in Ghost Race's search: what was copied goes into the box
                 String t = "";
@@ -638,14 +677,24 @@ public class GhostActivity extends Activity {
         bRec.setOnLongClickListener(v -> { pressPage("drive", "stop"); return true; });
         bRec.setPadding(0, 0, 0, 0);
         bRec.setTextSize(18);
+        bRec.setSingleLine(false);
+        bRec.setMaxLines(2);
+        bRec.setEllipsize(null);
+        bRec.setIncludeFontPadding(false);
+        bRec.setLineSpacing(0, 0.9f);
         FrameLayout.LayoutParams rcl = new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         rcl.bottomMargin = Ui.dp(this, 12);
         rcl.rightMargin = Ui.dp(this, 80);    // centre 80 dp left of the middle (a centred child moves by the full margin)
         root.addView(bRec, rcl);
-        bPlay = Ui.chip(this, "▶", false, th, v -> pressPage("ghost", "tap"));
+        bPlay = Ui.chip(this, "▶", false, th, v -> playTap());
         bPlay.setOnLongClickListener(v -> { pressPage("ghost", "stop"); return true; });
         bPlay.setPadding(0, 0, 0, 0);
         bPlay.setTextSize(18);
+        bPlay.setSingleLine(false);
+        bPlay.setMaxLines(2);
+        bPlay.setEllipsize(null);
+        bPlay.setIncludeFontPadding(false);
+        bPlay.setLineSpacing(0, 0.9f);
         FrameLayout.LayoutParams pll = new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         pll.bottomMargin = Ui.dp(this, 12);
         pll.leftMargin = Ui.dp(this, 80);     // centre 80 dp right of the middle
