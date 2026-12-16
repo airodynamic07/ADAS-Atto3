@@ -105,18 +105,26 @@ public class GhostActivity extends Activity {
     // (Air 2026-12-09) small window: the ● REC sign is gone; ● REC and ▶ Play buttons sit either side of Ghost Race's
     // ◎ / navigation pair at the bottom. Tap = Ghost Race's own start / pause / resume, hold = its own hold-to-stop.
     private android.widget.Button bRec, bPlay;
-    /** from the page: -1 = can't be used, 0 = not running, 1 = running, 2 = paused */
-    private int recState = 0, ghostState = -1;
     /**
      * Put into Ghost Race's page (its source isn't here, so the launcher adds this from outside, 2026-12-09):
-     * the ETA card on the top left in the small window (out from under ▁), __nlBtn(which, 'tap'|'stop') to press its
-     * Rec. / Ghost run buttons, and "natee://btn?r=..&g=.." whenever their state changes (read from the icons the
+     * the ETA card on the top left in the small window (out from under ▁), __nlBtn('rec'|'play'|'pause'|'stop') to press its
+     * own buttons, and "natee://btn?k=..&p=.." whenever their state changes (read from the icons the
      * buttons show: ‖ = running, ▷ = paused). Safe to send again: it only sets itself up once per page load.
      */
     private static final String MINI_JS = "javascript:(function(){var d=document;"
             + "if(!d.getElementById('nl-mini')){var s=d.createElement('style');s.id='nl-mini';"
             + "s.textContent='html[data-natee-mini] .map-area__eta{left:8px!important;right:auto!important;margin-left:0!important;"
-            + "margin-right:0!important;max-width:calc(100vw - 130px)!important;justify-content:flex-start!important}';"
+            + "margin-right:0!important;max-width:calc(100vw - 130px)!important;justify-content:flex-start!important}"
+            // (Air 2026-12-16) Ghost Race's own messages ("I agree, start driving") opened behind the small map, so Rec. and
+            // Run seemed to do nothing: in front of it, between the top and bottom buttons
+            + "html[data-natee-mini] .sheet-overlay{z-index:9600!important;box-sizing:border-box!important;padding:50px 4px 62px!important;justify-content:center!important}"
+            + "html[data-natee-mini] .sheet-overlay .sheet{width:auto!important;max-width:none!important;height:auto!important;max-height:calc(100vh - 112px)!important;border-radius:14px!important;padding:8px 12px!important;gap:6px!important}"
+            + "html[data-natee-mini] .sheet-overlay .sheet__body{overflow-y:auto!important;gap:4px!important}"
+            + "html[data-natee-mini] .sheet-overlay .sheet__header{padding:0!important;margin:0 0 4px!important}"
+            + "html[data-natee-mini] .sheet-overlay .sheet-empty{margin:0!important;padding:3px 0!important;font-size:13px!important}"
+            + "html[data-natee-mini] .sheet-overlay .sheet-action--primary{position:sticky;bottom:0;z-index:2}"
+            + "html[data-natee-mini] .drive-terms{margin:4px 0!important}"
+            + "';"
             + "(d.head||d.documentElement).appendChild(s);}"
             // (Air 2026-12-13: fine with only the traffic ghost, slow with own ghosts) no endless blinking / pulsing
             + "if(!d.getElementById('nl-calm')){var c=d.createElement('style');c.id='nl-calm';"
@@ -130,23 +138,30 @@ public class GhostActivity extends Activity {
             + "window.setInterval=function(f,ms){var a=[].slice.call(arguments);"
             + "if(ms===100&&typeof f==='function'&&String(f).indexOf('ghostLivePosition')>=0)a[1]=500;return si.apply(window,a);};}"
             + "if(window.__nlBtn)return;"
+            // (Air 2026-12-16: pause / stop did nothing) three things can run in Ghost Race: Rec. (r), the purple Run (u: a
+            // drive without recording) and Ghost run (g). Run was unknown here, so it looked as if nothing ran. Sent: what runs
+            // (k), 1 running / 2 paused (p), its time in seconds (t) and the colours of its own buttons (cr, cu, cg).
             + "function pr(w){var p=d.querySelector('.control-bar__pair--'+w);return p?p.querySelectorAll('button'):[];}"
-            + "window.__nlBtn=function(w,a){var b=pr(w);if(b.length<2)return;"
-            + "if(a==='tap'){if(!b[0].disabled)b[0].click();return;}"
-            + "var t=b[1];if(t.disabled)return;var o={bubbles:true,cancelable:true,pointerId:7,isPrimary:true,clientX:1,clientY:1,button:0};"
-            + "t.dispatchEvent(new PointerEvent('pointerdown',o));setTimeout(function(){t.dispatchEvent(new PointerEvent('pointerup',o));},1300);};"
-            + "function st(b){if(!b||b.length<2)return -1;if(b[0].disabled&&b[1].disabled)return -1;"
-            + "var q=b[0].querySelector('path');var p=q?(q.getAttribute('d')||''):'';"
-            + "return p.indexOf('M9 6v12')===0?1:(p.indexOf('M7 5.5')===0?2:0);}"
-            + "function sd(m){var f=d.createElement('iframe');f.style.display='none';f.src='natee://'+m;"
-            + "d.body.appendChild(f);setTimeout(function(){f.remove();},2000);}"
-            // with the running times in seconds (rt: what its Rec. button shows, gt: counted here, pauses left out); sent
-            // when a state changes and every 30 s, the launcher counts in between
+            + "function ic(b){var q=b&&b.querySelector('path');return q&&(q.getAttribute('d')||'').indexOf('M9 6v12')===0?1:2;}"
+            + "function cu(){var a=pr('drive'),l=pr('lap'),g=pr('ghost');if(a.length>1&&!a[1].disabled)"
+            + "return a[0].querySelector('.control-button__rec-duration')?{k:'r',p:ic(a[0]),m:a[0],s:a[1]}:{k:'u',p:ic(l[1]),m:l[1],s:a[1]};"
+            + "if(g.length>1&&!g[1].disabled)return {k:'g',p:ic(g[0]),m:g[0],s:g[1]};return {k:'n',p:0};}"
+            + "window.__nlBtn=function(a){var c=cu(),b=a==='rec'?pr('drive')[0]:a==='play'?pr('lap')[1]:c.m;"
+            + "if(a!=='stop'){if((a==='pause')===(c.k!=='n')&&b&&!b.disabled)b.click();setTimeout(rp,200);return;}"
+            + "var t=c.s;if(!t)return;var o={bubbles:true,cancelable:true,pointerId:7,isPrimary:true,clientX:1,clientY:1,button:0};"
+            + "t.dispatchEvent(new PointerEvent('pointerdown',o));setTimeout(function(){t.dispatchEvent(new PointerEvent('pointerup',o));rp();},1200);};"
+            + "function sd(m){var f=d.createElement('iframe');f.style.display='none';f.src='natee://'+m;d.body.appendChild(f);setTimeout(function(){f.remove();},2000);}"
+            + "function rgb(t){var m=/rgba?\\(([^)]+)\\)/.exec(t||'');return m?m[1].split(/[ ,\\/]+/).map(Number):null;}"
+            + "function hx(c,u){var a=c.length>3?c[3]:1;return [0,1,2].map(function(i){return ('0'+Math.round(c[i]*a+u[i]*(1-a)).toString(16)).slice(-2);}).join('');}"
+            + "function co(b){if(!b)return '-';var y=getComputedStyle(b),u=rgb(getComputedStyle(d.body).backgroundColor)||[7,18,38];if(u[3]===0)u=[7,18,38];"
+            + "var c=rgb(y.backgroundImage)||rgb(y.backgroundColor)||u;return hx(c,u)+'.'+hx(rgb(y.color)||[255,255,255],u);}"
             + "function rs(){var e=d.querySelector('.control-button__rec-duration');var t=e?e.textContent.trim():'';"
             + "return /^[0-9]+(:[0-9]+)+$/.test(t)?t.split(':').reduce(function(a,x){return a*60+(+x);},0):0;}"
-            + "var last='',gs=0,gl=Date.now(),sn=0;setInterval(function(){var r=st(pr('drive')),g=st(pr('ghost')),now=Date.now();"
-            + "if(g===1)gs+=now-gl;else if(g<1)gs=0;gl=now;var m='btn?r='+r+'&g='+g;"
-            + "if(m!==last||((r===1||g===1)&&now-sn>30000)){last=m;sn=now;sd(m+'&rt='+rs()+'&gt='+Math.round(gs/1000));}},1000);"
+            + "var last='',ks='n',gs=0,gl=Date.now(),sn=0;"
+            + "function rp(){var c=cu(),now=Date.now();if(c.k!==ks){gs=0;ks=c.k;}else if(c.p===1)gs+=now-gl;gl=now;"
+            + "var g=pr('ghost');var m='btn?k='+c.k+'&p='+c.p+'&cr='+co(pr('drive')[0])+'&cu='+co(pr('lap')[1])+'&cg='+(g.length?co(g[0]):'-');"
+            + "if(m!==last||(c.p===1&&now-sn>30000)){last=m;sn=now;sd(m+'&t='+(c.k==='r'?rs():Math.round(gs/1000)));}}"
+            + "setInterval(rp,1000);"
             // (2026-12-10) Ghost Race log: frames drawn per second and frames slower than 0.2 s, every 30 s
             + "var fr=0,sl=0,lt=0,t0=Date.now();function tk(t){fr++;if(lt&&t-lt>200)sl++;lt=t;requestAnimationFrame(tk);}"
             + "requestAnimationFrame(tk);setInterval(function(){var dt=Math.max(1,(Date.now()-t0)/1000);t0=Date.now();"
@@ -241,50 +256,106 @@ public class GhostActivity extends Activity {
             gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + mapJs() + ROUTE_JS + SIDE_JS + CARDS_JS + "void 0");
         }, 700);
     }
-    private void pressPage(String which, String act) {
-        if (gecko != null) gecko.load("javascript:window.__nlBtn&&window.__nlBtn('" + which + "','" + act + "');void 0");
+    /** press one of Ghost Race's own buttons: rec, play, pause (whatever runs), stop. The script goes along each time, so
+     *  a page that loaded again by itself can't leave our buttons dead (it only sets itself up once). */
+    private void pressPage(String act) {
+        if (gecko != null) gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + "window.__nlBtn&&window.__nlBtn('" + act + "');void 0");
     }
-    // (Air 2026-12-15) the running time under ● and ▶ in the small window: seconds at recAt / ghostAt, counted on here
-    private int recSec, ghostSec;
-    private long recAt, ghostAt;
-    private static String clock(int sec, boolean running, long at) {
-        long t = sec + (running ? (android.os.SystemClock.elapsedRealtime() - at) / 1000 : 0);
-        return String.format(java.util.Locale.US, "%d:%02d", t / 60, t % 60);   // minutes:seconds, like Ghost Race's own
+    // (Air 2026-12-15) the running time in the small window: seconds at runAt, counted on here
+    private int runSec;
+    private long runAt;
+    private String clock() {
+        long t = runSec + (running == 1 ? (android.os.SystemClock.elapsedRealtime() - runAt) / 1000 : 0);
+        return t < 3600 ? String.format(java.util.Locale.US, "%02d:%02d", t / 60, t % 60)
+                : String.format(java.util.Locale.US, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
     }
     private final Runnable recPlayTick = new Runnable() { @Override public void run() {
         frame.removeCallbacks(this);
         drawRecPlay();
-        if (shownNow && mode != 0 && (recState == 1 || ghostState == 1)) frame.postDelayed(this, 1000);
+        if (shownNow && mode != 0 && running == 1) frame.postDelayed(this, 1000);
     } };
-    /** icon alone, or icon with the time under it (the button grows a little then) */
-    private void face(android.widget.Button b, String icon, String time) {
-        boolean t = time != null;
-        int w = Ui.dp(this, t ? 46 : 40), h = Ui.dp(this, t ? 50 : 40);
-        android.view.ViewGroup.LayoutParams lp = b.getLayoutParams();
-        if (lp != null && (lp.width != w || lp.height != h)) { lp.width = w; lp.height = h; b.setLayoutParams(lp); }
-        if (!t) { b.setText(icon); return; }
-        android.text.SpannableString sp = new android.text.SpannableString(icon + "\n" + time);
-        sp.setSpan(new android.text.style.RelativeSizeSpan(0.72f), icon.length() + 1, sp.length(), 0);
-        b.setText(sp);
+    /** what runs in Ghost Race: r = recording, u = the purple Run, g = Ghost run, n = nothing; 1 = running, 2 = paused */
+    private String what = "n";
+    private int running = 0;
+    /** Ghost Race's own button colours (background, text), as the page has them now */
+    private int[] cRec = {0xFF4DA3FF, 0xFF04101F}, cRun = {0xFF7C3AED, 0xFFFFFFFF}, cGhost = {0xFF2D2936, 0xFFF09595};
+    private static int[] colours(String s, int[] old) {
+        try { return new int[]{0xFF000000 | Integer.parseInt(s.substring(0, 6), 16), 0xFF000000 | Integer.parseInt(s.substring(7, 13), 16)}; }
+        catch (Exception e) { return old; }
     }
-    /** the two buttons show what Ghost Race is doing: ● recording / ▶ ghost running, ⏸ paused, with the time */
+    /** A small-window button drawn like Ghost Race's own: the same line icons, red dot and colours, with the time under it. */
+    private static final class Face extends android.graphics.drawable.Drawable {
+        static final int REC = 0, PLAY = 1, PAUSE = 2, STOP = 3;
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float dp;
+        private int icon, bg, fg;
+        private boolean dot, down;
+        private String time;
+        Face(float dp) { this.dp = dp; }
+        void set(int icon, boolean dot, String time, int[] c) {
+            this.icon = icon; this.dot = dot; this.time = time; bg = c[0]; fg = c[1];
+            invalidateSelf();
+        }
+        @Override public boolean isStateful() { return true; }
+        @Override protected boolean onStateChange(int[] st) {   // darker while the finger is on it
+            boolean d = false; for (int x : st) if (x == android.R.attr.state_pressed) d = true;
+            if (d == down) return false;
+            down = d; invalidateSelf(); return true;
+        }
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.RectF b = new android.graphics.RectF(getBounds());
+            p.setStyle(android.graphics.Paint.Style.FILL); p.setColor(bg);
+            c.drawRoundRect(b, 10 * dp, 10 * dp, p);
+            float cy = b.centerY() - (time != null ? 8 * dp : 0), k = (time != null ? 20 : 24) * dp / 24f;   // icons are on a 24 x 24 grid
+            boolean two = dot && icon != REC;
+            if (dot) { p.setColor(0xFFEF4444); c.drawCircle(b.centerX() - (two ? 10 * dp : 0), cy, 7 * k * (two ? 0.8f : 1f), p); }
+            if (icon != REC) {
+                c.save();
+                c.translate(b.centerX() + (two ? 9 * dp : 0) - 12 * k, cy - 12 * k); c.scale(k, k);
+                p.setColor(fg); p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(2f);
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND); p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                if (icon == PAUSE) { c.drawLine(9, 6, 9, 18, p); c.drawLine(15, 6, 15, 18, p); }
+                else if (icon == STOP) c.drawRoundRect(new android.graphics.RectF(6, 6, 18, 18), 2, 2, p);
+                else {
+                    android.graphics.Path t = new android.graphics.Path();
+                    t.moveTo(7, 5.5f); t.lineTo(7, 18.5f); t.lineTo(18, 12); t.close();
+                    c.drawPath(t, p);
+                }
+                c.restore();
+            }
+            if (time != null) {
+                p.setStyle(android.graphics.Paint.Style.FILL); p.setColor(fg);
+                p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); p.setTextAlign(android.graphics.Paint.Align.CENTER);
+                p.setTextSize((time.length() > 5 ? 11 : 13.5f) * dp);
+                c.drawText(time, b.centerX(), b.bottom - 8 * dp, p);
+            }
+            if (down) { p.setStyle(android.graphics.Paint.Style.FILL); p.setColor(0x55000000); c.drawRoundRect(b, 10 * dp, 10 * dp, p); }
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+    private Face fRec, fPlay;
+    /** Nothing runs: ● Rec. and the purple ▷. Something runs: one is its pause / resume with the time, the other ■ stop. */
     private void drawRecPlay() {
-        if (bRec == null || bPlay == null) return;
-        face(bRec, recState == 2 ? "⏸" : "●", recState > 0 ? clock(recSec, recState == 1, recAt) : null);
-        bRec.setTextColor(recState > 0 ? Color.WHITE : 0xFFFF4D5A);
-        bRec.setBackground(Ui.round(recState == 1 ? 0xFFE5202E : 0xE63A1418, recState == 2 ? 0xFFFF4D5A : 0, 10, this));
-        bRec.setAlpha(recState < 0 ? 0.4f : 1f);
-        // (Air 2026-12-10) always solid green, never see-through: bright green while the ghost runs, ⏸ when paused
-        face(bPlay, ghostState == 2 ? "⏸" : "▶", ghostState > 0 ? clock(ghostSec, ghostState == 1, ghostAt) : null);
-        bPlay.setTextColor(ghostState == 1 ? 0xFF06200F : Color.WHITE);
-        bPlay.setBackground(Ui.round(ghostState == 1 ? 0xFF4ADE80 : 0xFF16A34A, ghostState == 2 ? 0xFF4ADE80 : 0, 10, this));
-        bPlay.setAlpha(1f);
+        if (fRec == null || fPlay == null) return;
+        int main = running == 1 ? Face.PAUSE : Face.PLAY;
+        if ("r".equals(what)) { fRec.set(main, true, clock(), cRec); fPlay.set(Face.STOP, false, null, cRec); }
+        else if ("u".equals(what)) { fRec.set(Face.STOP, false, null, cRec); fPlay.set(main, false, clock(), cRun); }
+        else if ("g".equals(what)) { fRec.set(Face.STOP, false, null, cGhost); fPlay.set(main, false, clock(), cGhost); }
+        else { fRec.set(Face.REC, true, null, cRec); fPlay.set(Face.PLAY, false, null, cRun); }
     }
-    /** ▶: Ghost Race has no Ghost run to start while it records, or before a trip is chosen: say so */
-    private void playTap() {
-        if (ghostState >= 0) { pressPage("ghost", "tap"); return; }
-        android.widget.Toast.makeText(this, recState > 0 ? "Ghost run can't start while recording"
-                : "Choose a trip (ghost) in the big Ghost Race window first", android.widget.Toast.LENGTH_LONG).show();
+    /** @param left the left button (● Rec., or ■ while Run / Ghost run goes on) */
+    private void smallTap(boolean left) {
+        if ("n".equals(what)) pressPage(left ? "rec" : "play");
+        else if (left == "r".equals(what)) pressPage("pause");
+        else android.widget.Toast.makeText(this, "Hold ■ to stop", android.widget.Toast.LENGTH_SHORT).show();
+    }
+    private boolean smallHold(boolean left) {
+        if ("n".equals(what)) return false;
+        android.widget.Toast.makeText(this, "Stopping…", android.widget.Toast.LENGTH_SHORT).show();
+        pressPage("stop");
+        return true;
     }
 
     private boolean pageButtons;
@@ -325,6 +396,7 @@ public class GhostActivity extends Activity {
 
     /** one Ghost Race log line: frames/s, slow frames, where it is, speed, ghost / recording, song video, memory */
     private void perfLog(String what) {
+        final String what0 = this.what;
         try {
             android.net.Uri u = android.net.Uri.parse("x://y/" + what);
             String f = u.getQueryParameter("f"), s = u.getQueryParameter("s");
@@ -350,8 +422,8 @@ public class GhostActivity extends Activity {
             float kmh = mini != null ? mini.speedKmh() : -1;
             GhostLog.add(this, f + " fps · " + s + " slow · " + modeName() + (pageHidden ? " (page hidden)" : "")
                     + (kmh >= 0 ? " · " + Math.round(kmh) + " km/h" : "")
-                    + (recState == 1 ? " · REC" : recState == 2 ? " · REC paused" : "")
-                    + (ghostState == 1 ? " · ghost running" : ghostState == 2 ? " · ghost paused" : "")
+                    + ("r".equals(what0) ? " · REC" : "u".equals(what0) ? " · run" : "g".equals(what0) ? " · ghost run" : "")
+                    + (running == 2 ? " paused" : "")
                     + (VideoActivity.live > 0 ? " · song video" : "")
                     + " · free memory " + (mi.availMem / 1048576) + " MB" + (mi.lowMemory ? " LOW" : "")
                     + " · Ghost Race uses " + pssMb + " MB");
@@ -681,11 +753,14 @@ public class GhostActivity extends Activity {
             else if (what.startsWith("perf?")) perfLog(what);   // (2026-12-10) every 30 s from the page
             else if (what.startsWith("btn?")) {   // (2026-12-09) Rec. / Ghost run state, for ● REC and ▶ Play
                 android.net.Uri u = android.net.Uri.parse("x://y/" + what);
-                try { recState = Integer.parseInt(u.getQueryParameter("r")); } catch (Exception ignored) { }
-                try { ghostState = Integer.parseInt(u.getQueryParameter("g")); } catch (Exception ignored) { }
-                recAt = ghostAt = android.os.SystemClock.elapsedRealtime();
-                try { recSec = Integer.parseInt(u.getQueryParameter("rt")); } catch (Exception e) { recSec = 0; }
-                try { ghostSec = Integer.parseInt(u.getQueryParameter("gt")); } catch (Exception e) { ghostSec = 0; }
+                String runs = u.getQueryParameter("k");
+                this.what = runs == null ? "n" : runs;
+                try { running = Integer.parseInt(u.getQueryParameter("p")); } catch (Exception e) { running = 0; }
+                try { runSec = Integer.parseInt(u.getQueryParameter("t")); } catch (Exception e) { runSec = 0; }
+                runAt = android.os.SystemClock.elapsedRealtime();
+                cRec = colours(u.getQueryParameter("cr"), cRec);
+                cRun = colours(u.getQueryParameter("cu"), cRun);
+                cGhost = colours(u.getQueryParameter("cg"), cGhost);
                 recPlayTick.run();
             }
             else if ("paste".equals(what)) {   // (2026-12-05) 📋 in Ghost Race's search: what was copied goes into the box
@@ -740,31 +815,21 @@ public class GhostActivity extends Activity {
         // (Air 2026-12-09) closer to the centre, out of the way of ◀ ▶: 40 dp each, ~10 dp from the pair
         // (photo 2026-12-09: the old margins put them right over ◀ ▶: in a FrameLayout a centred child moves by the
         // whole margin, not half)
-        bRec = Ui.chip(this, "●", false, th, v -> pressPage("drive", "tap"));
-        bRec.setOnLongClickListener(v -> { pressPage("drive", "stop"); return true; });
-        bRec.setPadding(0, 0, 0, 0);
-        bRec.setTextSize(18);
-        bRec.setSingleLine(false);
-        bRec.setMaxLines(2);
-        bRec.setEllipsize(null);
-        bRec.setIncludeFontPadding(false);
-        bRec.setLineSpacing(0, 0.9f);
-        FrameLayout.LayoutParams rcl = new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        rcl.bottomMargin = Ui.dp(this, 12);
-        rcl.rightMargin = Ui.dp(this, 80);    // centre 80 dp left of the middle (a centred child moves by the full margin)
+        float d1 = Ui.dp(this, 100) / 100f;
+        bRec = Ui.chip(this, "", false, th, v -> smallTap(true));
+        bRec.setOnLongClickListener(v -> smallHold(true));
+        bRec.setBackground(fRec = new Face(d1));
+        // 48 x 50, centred on the pair beside them (a centred child moves by the full margin)
+        FrameLayout.LayoutParams rcl = new FrameLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 50), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        rcl.bottomMargin = Ui.dp(this, 7);
+        rcl.rightMargin = Ui.dp(this, 82);
         root.addView(bRec, rcl);
-        bPlay = Ui.chip(this, "▶", false, th, v -> playTap());
-        bPlay.setOnLongClickListener(v -> { pressPage("ghost", "stop"); return true; });
-        bPlay.setPadding(0, 0, 0, 0);
-        bPlay.setTextSize(18);
-        bPlay.setSingleLine(false);
-        bPlay.setMaxLines(2);
-        bPlay.setEllipsize(null);
-        bPlay.setIncludeFontPadding(false);
-        bPlay.setLineSpacing(0, 0.9f);
-        FrameLayout.LayoutParams pll = new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        pll.bottomMargin = Ui.dp(this, 12);
-        pll.leftMargin = Ui.dp(this, 80);     // centre 80 dp right of the middle
+        bPlay = Ui.chip(this, "", false, th, v -> smallTap(false));
+        bPlay.setOnLongClickListener(v -> smallHold(false));
+        bPlay.setBackground(fPlay = new Face(d1));
+        FrameLayout.LayoutParams pll = new FrameLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 50), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        pll.bottomMargin = Ui.dp(this, 7);
+        pll.leftMargin = Ui.dp(this, 82);
         root.addView(bPlay, pll);
         drawRecPlay();
         setContentView(root);
