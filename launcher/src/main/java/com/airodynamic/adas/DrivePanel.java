@@ -53,7 +53,8 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
         // (Air 2026-12-22) the range graph now runs the full width; Theme went to Settings, Battery left and ⚙ moved
         // down next to Limit, in place of the apps tray
         graph = new RangeGraph(c, th);
-        root.addView(graph, gapH(rowH * 2 + Ui.dp(c, 6)));
+        // (Air 2026-12-22) taller by the line the battery % / km used to take under This trip
+        root.addView(graph, gapH(rowH * 2 + Ui.dp(c, 26)));
 
         LinearLayout row2 = new LinearLayout(c);
         limitCard = flatTile("Limit");
@@ -94,28 +95,25 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
 
         LinearLayout en = card();
         en.setPadding(Ui.dp(c, 9), Ui.dp(c, 5), Ui.dp(c, 9), Ui.dp(c, 6));
+        // (Air 2026-12-22) one line: "This trip" on the left, "since 08:15 ⟲" on the right (the battery % / km moved to
+        // Battery left, so no extra line under the numbers)
+        LinearLayout trh = new LinearLayout(c);
+        trh.setGravity(Gravity.CENTER_VERTICAL);
         TextView trl = Ui.label(c, "This trip", th); trl.setTextSize(10);
-        en.addView(trl);
+        trh.addView(trl, new LinearLayout.LayoutParams(0, -2, 1f));
+        since = Ui.text(c, "", 11, th.muted, false);
+        trh.addView(since);
+        TextView reset = Ui.text(c, "⟲", 16, th.accent, true);
+        reset.setPadding(Ui.dp(c, 12), 0, Ui.dp(c, 4), 0);
+        reset.setContentDescription("Start a new trip");
+        reset.setOnClickListener(v -> { TripEnergy.get(c).reset(); Toast.makeText(c, "New trip started", Toast.LENGTH_SHORT).show(); });
+        trh.addView(reset);
+        en.addView(trh, new LinearLayout.LayoutParams(-1, -2));
         TextView[] trv = statRow(en);
         dist = trv[0]; tripSpd = trv[1]; used = trv[2]; avg = trv[3]; driveT = trv[4];
-        LinearLayout foot = new LinearLayout(c);
-        foot.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        soc = Ui.text(c, "–", 11, th.text, true);
-        foot.addView(soc);
-        since = Ui.text(c, "", 11, th.muted, false);
-        foot.addView(since);
-        TextView reset = Ui.text(c, "  ⟲", 15, th.accent, true);
-        reset.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 2), 0);
-        reset.setOnClickListener(v -> { TripEnergy.get(c).reset(); Toast.makeText(c, "New trip started", Toast.LENGTH_SHORT).show(); });
-        foot.addView(reset);
-        foot.setPadding(0, 0, 0, Ui.dp(c, 4));
-        en.addView(foot, new LinearLayout.LayoutParams(-1, -2));
 
         // 8 short cards, 2 rows x 4, same columns as above (user, 2026-11-13)
         LinearLayout r1 = new LinearLayout(c), r2 = new LinearLayout(c);
-        LinearLayout t1 = tile("Every day"); TextView mapB = big(t1); mapB.setText("🗺 Map ›");   // was "Today route" (Air 2026-11-23)
-        tapButton(t1, mapB);
-        t1.setOnClickListener(v -> openRoute());
         LinearLayout t2 = tile("Peak power"); power = big(t2);
         // Fastest X km: orange button, tap to type the km (user, 2026-11-15; replaces Best 0–100), swapped with Battery used
         LinearLayout t6 = tile("Fastest 10 km"); zeroTo = big(t6);
@@ -125,8 +123,14 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
         LinearLayout t5 = tile("Regen (kWh · %)"); peak = big(t5);   // "0.8 · 12 %" on one line (user, 2026-11-13)
         regenPct = Ui.text(c, "", 11, TOP_GREEN, true);
         LinearLayout t9 = tile("Battery used"); brakes = big(t9);
-        r1.addView(t1, w(true)); r1.addView(t2, w(true)); r1.addView(t9, w(true)); r1.addView(t5, wide());
-        LinearLayout t8 = tile("Every day"); TextView histB = big(t8); histB.setText("📅 History"); histB.setTextSize(13.5f); histB.setEllipsize(null);
+        // (Air 2026-12-22) Regen in Map's old place (above History), Cost in the wide slot
+        LinearLayout t3 = tile("Cost"); costV = big(t3);
+        costLabel = (TextView) t3.getChildAt(0);
+        tapButton(t3, costV);
+        t3.setOnClickListener(v -> costDetail());
+        r1.addView(t5, w(true)); r1.addView(t2, w(true)); r1.addView(t9, w(true)); r1.addView(t3, wide());
+        // (Air 2026-12-22) History and Map in one: the days on the right, the chosen day's route in the middle
+        LinearLayout t8 = tile("Every day"); TextView histB = big(t8); histB.setText("📅 History + Map"); histB.setTextSize(13.5f); histB.setEllipsize(null);
         tapButton(t8, histB);
         t8.setOnClickListener(v -> { if (historyOpener != null) historyOpener.run(); });
         LinearLayout t7 = tile("Avg speed"); avgSpd = big(t7);
@@ -139,7 +143,11 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
                 card.setPadding(card.getPaddingLeft(), 0, card.getPaddingRight(), 0);
                 card.setGravity(Gravity.CENTER_VERTICAL);
                 ((TextView) card.getChildAt(0)).setTextSize(9.5f);
-                if (card.getChildCount() > 1 && card.getChildAt(1) instanceof TextView) ((TextView) card.getChildAt(1)).setTextSize(14);
+                if (card.getChildCount() > 1 && card.getChildAt(1) instanceof TextView) {
+                    TextView bv = (TextView) card.getChildAt(1);
+                    bv.setTextSize(14);
+                    bv.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);   // fits the narrower cards
+                }
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(c, 34));
             lp.bottomMargin = Ui.dp(c, 6);
@@ -417,7 +425,7 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
         double a = t.avg();
         avg.setText(Double.isNaN(a) ? "–" : String.format(Locale.US, "%.1f", a));
         dist.setText(String.format(Locale.US, "%.1f", t.km));
-        since.setText(t.startedAt == 0 ? "" : "  · since " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(t.startedAt)));
+        since.setText(t.startedAt == 0 ? "" : "since " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(t.startedAt)));
         topSpd.setText(t.topSpeed > 0 ? Math.round(t.topSpeed) + " km/h" : "–");
         double gross = t.kwh + t.regenKwh;   // energy driven before regen came back
         android.text.SpannableString rs = new android.text.SpannableString(String.format(Locale.US, "%.1f", t.regenKwh)
@@ -447,6 +455,7 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
         // battery used = the car's own battery % drops this trip, added up (Air 2026-11-22: was kWh ÷ 60.48, which read 52 %
         // for 97 → 39 %); charging is never counted, so it keeps going past 100 %
         brakes.setText(Math.round(t.socUsedPct) + " %");
+        showCost();
 
         double tk = t.todayKm(), te = t.todayKwh();
         // average speed while moving (stops not counted), coloured green < 60, blue 60–90, red > 90 (user, 2026-11-14)
@@ -511,11 +520,165 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
         // own "last 50 km" figure is used (user, 2026-11-14)
         double left = !Double.isNaN(s.battLeftKwh) ? s.battLeftKwh : !Double.isNaN(s.socPct) ? s.socPct / 100 * 60.48 * (Double.isNaN(s.healthPct) ? 1 : s.healthPct / 100.0) : Double.NaN;
         graph.refresh();   // the graph records all the time by itself (RangeGraph.Rec)
-        volt.setText(Double.isNaN(left) ? "–" : String.format(Locale.US, "%.1f kWh", left));
+        // (Air 2026-12-22) Battery left: kWh · % · the car's own km (was a small line under This trip)
+        volt.setText((Double.isNaN(left) ? "–" : String.format(Locale.US, "%.1f kWh", left))
+                + (Double.isNaN(s.socPct) ? "" : " · " + Math.round(s.socPct) + "%") + (s.rangeKm >= 0 ? " · " + s.rangeKm + " km" : ""));
+        showCost();   // follows a view or price changed by voice
         // My speed limit: card turns red while over (warning only; SpeedAlert beeps)
         boolean over = SpeedAlert.get(c).over();
         limitCard.setBackground(over ? Ui.round(Theme.DANGER, Theme.DANGER, 12, c) : Ui.round(th.card, th.line, 12, c));
         limit.setTextColor(over ? 0xFFFFFFFF : th.text);
-        soc.setText("🔋 " + (Double.isNaN(s.socPct) ? "–" : Math.round(s.socPct) + "%") + (s.rangeKm >= 0 ? " · " + s.rangeKm + " km" : ""));
+    }
+
+    // ---------------------------------------------------------------- Cost card (Air 2026-12-22)
+    private TextView costV, costLabel;
+    private double priceNow = -1;   // the last charge's price, read again every 20 s (the car sends data many times a second)
+    private long priceAt;
+    private static final String[] COST_MODES = {"Trip", "Today", "C to C"};
+
+    /** kWh used in the chosen view × the price of the energy in the battery (the last charge's: home or fast) */
+    private void showCost() {
+        if (costV == null) return;
+        int m = prefs.costMode();
+        TripEnergy t = TripEnergy.get(c);
+        double kwh = m == 0 ? t.kwh : m == 1 ? t.todayKwh() : RangeGraph.Rec.get(c).chargeKwh();
+        String lab = "Cost · " + COST_MODES[m] + " ▾";
+        if (!lab.contentEquals(costLabel.getText())) costLabel.setText(lab);
+        long now = android.os.SystemClock.uptimeMillis();
+        if (priceNow < 0 || now - priceAt > 20_000) { priceNow = ChargeLog.priceNow(c); priceAt = now; }
+        String v = prefs.money(Math.max(0, kwh) * priceNow);
+        if (!v.contentEquals(costV.getText())) costV.setText(v);
+    }
+
+    /** (Air 2026-12-22) tap the card: the cost in detail, live while it's open: This trip / Today / Charge to charge, the kWh
+     *  used, what it costs at the home price and at the fast price (✓ on the one the card uses: the last charge's), and
+     *  ✎ Edit price and currency */
+    private void costDetail() {
+        final android.app.Dialog dlg = new android.app.Dialog(c);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout f = new LinearLayout(c);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setBackground(Ui.round(th.panel, th.accent, 16, c));
+        int p = Ui.dp(c, 14);
+        f.setPadding(p, p, p, p);
+        LinearLayout head = new LinearLayout(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.text(c, "Cost", 18, th.text, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView x = Ui.text(c, "✕", 20, th.text, true);
+        x.setGravity(Gravity.CENTER);
+        x.setOnClickListener(v -> dlg.dismiss());
+        head.addView(x, new LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 44)));
+        f.addView(head);
+        final LinearLayout tabs = new LinearLayout(c);
+        f.addView(tabs, new LinearLayout.LayoutParams(-1, Ui.dp(c, 42)));
+        final TextView energy = Ui.text(c, "", 14, th.muted, false);
+        energy.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 6));
+        f.addView(energy);
+        final TextView[] home = costRow(f), fast = costRow(f);
+        final TextView why = Ui.text(c, "", 12, th.muted, false);
+        why.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 8));
+        f.addView(why);
+        android.widget.Button edit = Ui.chip(c, "✎ Edit price and currency", false, th, v -> { dlg.dismiss(); priceWindow(); });
+        LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-2, Ui.dp(c, 44));
+        el.gravity = Gravity.END;
+        f.addView(edit, el);
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            if (!dlg.isShowing()) return;
+            int m = prefs.costMode();
+            tabs.removeAllViews();
+            String[] names = {"This trip", "Today", "Charge to charge"};
+            for (int i = 0; i < 3; i++) {
+                final int k = i;
+                android.widget.Button b = Ui.chip(c, names[i], i == m, th, v -> { prefs.setCostMode(k); showCost(); fill[0].run(); });
+                LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -1);
+                bl.rightMargin = Ui.dp(c, 6);
+                tabs.addView(b, bl);
+            }
+            TripEnergy t = TripEnergy.get(c);
+            double kwh = Math.max(0, m == 0 ? t.kwh : m == 1 ? t.todayKwh() : RangeGraph.Rec.get(c).chargeKwh());
+            energy.setText(String.format(Locale.US, "Energy used: %.1f kWh", kwh));
+            boolean isFast = ChargeLog.lastWasFast(c);
+            String cur = prefs.currency();
+            home[0].setText("Home charging\n" + String.format(Locale.US, "%.1f kWh × %s %.2f", kwh, cur, prefs.priceHome()));
+            home[1].setText(prefs.money(kwh * prefs.priceHome()) + (isFast ? "" : "  ✓"));
+            fast[0].setText("Fast charger\n" + String.format(Locale.US, "%.1f kWh × %s %.2f", kwh, cur, prefs.priceFast()));
+            fast[1].setText(prefs.money(kwh * prefs.priceFast()) + (isFast ? "  ✓" : ""));
+            ((View) home[0].getParent()).setBackground(Ui.round(th.card, isFast ? th.line : 0xFFFF8A1F, 10, c));
+            ((View) fast[0].getParent()).setBackground(Ui.round(th.card, isFast ? 0xFFFF8A1F : th.line, 10, c));
+            java.util.List<ChargeLog.Entry> all = ChargeLog.get(c).all();
+            why.setText(all.isEmpty() ? "✓ The card uses the home price: no charge saved yet."
+                    : "✓ The card uses the " + (isFast ? "fast" : "home") + " price: your last charge filled " + (isFast ? "fast" : "slowly") + " ("
+                    + (isFast ? "fast charger, " : "home, ") + new SimpleDateFormat("d MMM", Locale.US).format(new Date(all.get(0).end)) + ").");
+            f.postDelayed(fill[0], 1000);   // live while it's open
+        };
+        dlg.setContentView(f, new android.view.ViewGroup.LayoutParams(Ui.dp(c, 420), -2));
+        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        dlg.setOnDismissListener(d -> f.removeCallbacks(fill[0]));
+        dlg.show();
+        fill[0].run();
+    }
+
+    /** one line of the detail: {left text, amount on the right} */
+    private TextView[] costRow(LinearLayout f) {
+        LinearLayout r = new LinearLayout(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.dp(c, 10), Ui.dp(c, 7), Ui.dp(c, 10), Ui.dp(c, 7));
+        TextView l = Ui.text(c, "", 13, th.muted, false);
+        l.setSingleLine(false);
+        r.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView v = Ui.text(c, "", 18, th.text, true);
+        r.addView(v);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Ui.dp(c, 6);
+        f.addView(r, lp);
+        return new TextView[]{l, v};
+    }
+
+    /** currency (type your own or tap Bht / USD / NZD) and the home and fast prices per kWh: the same prices as
+     *  Settings → Car care, the charging log and History */
+    private void priceWindow() {
+        LinearLayout f = new LinearLayout(c);
+        f.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(c, 18);
+        f.setPadding(p, Ui.dp(c, 6), p, 0);
+        f.addView(Ui.text(c, "Currency", 12, 0xFF888888, false));
+        final android.widget.EditText cur = new android.widget.EditText(c);
+        cur.setSingleLine(true);
+        cur.setText(prefs.currency());
+        f.addView(cur, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout quick = new LinearLayout(c);
+        for (String q : new String[]{"Bht", "USD", "NZD"}) {
+            android.widget.Button b = new android.widget.Button(c);
+            b.setText(q); b.setAllCaps(false);
+            b.setOnClickListener(v -> cur.setText(q));
+            quick.addView(b, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        f.addView(quick);
+        final android.widget.EditText home = priceField(f, "Home charging, per kWh", prefs.priceHome());
+        final android.widget.EditText fast = priceField(f, "Fast charger, per kWh", prefs.priceFast());
+        TextView note = Ui.text(c, "Cost uses the price of your last charge: fast or home, from how fast the battery filled.", 12, 0xFF888888, false);
+        note.setPadding(0, Ui.dp(c, 8), 0, 0);
+        f.addView(note);
+        new android.app.AlertDialog.Builder(c).setTitle("Electricity price").setView(f)
+                .setPositiveButton("Save", (d, w) -> {
+                    prefs.setCurrency(cur.getText().toString());
+                    try { float v = Float.parseFloat(home.getText().toString().trim()); if (v > 0) prefs.setPrice("priceHome", v); } catch (Exception ignored) { }
+                    try { float v = Float.parseFloat(fast.getText().toString().trim()); if (v > 0) prefs.setPrice("priceFast", v); } catch (Exception ignored) { }
+                    priceNow = -1;
+                    showCost();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private android.widget.EditText priceField(LinearLayout f, String label, float v) {
+        TextView l = Ui.text(c, label, 12, 0xFF888888, false);
+        l.setPadding(0, Ui.dp(c, 8), 0, 0);
+        f.addView(l);
+        android.widget.EditText e = new android.widget.EditText(c);
+        e.setSingleLine(true);
+        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        e.setText(v % 1 == 0 ? String.valueOf((int) v) : String.valueOf(v));
+        f.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        return e;
     }
 }

@@ -35,21 +35,21 @@ final class HistoryExtras {
             long min = Math.max(0, (e.end - e.start) / 60000);
             list.addView(row(c, th, new String[]{dm.format(new java.util.Date(e.end)) + " · " + (e.fast ? "fast" : "home"),
                     Math.round(e.soc0) + "→" + Math.round(e.soc1) + " %", String.format(Locale.US, "%.1f kWh", e.kwh),
-                    (min / 60) + " h " + String.format(Locale.US, "%02d", min % 60), String.format(Locale.US, "฿ %.0f", e.cost(p))}, th.text, false, 13));
+                    (min / 60) + " h " + String.format(Locale.US, "%02d", min % 60), p.money(e.cost(p))}, th.text, false, 13));
         }
-        list.addView(row(c, th, new String[]{"This month so far", "", String.format(Locale.US, "%.1f kWh", monthKwh), "", String.format(Locale.US, "฿ %.0f", monthCost)}, 0xFFFFB020, true, 13));
+        list.addView(row(c, th, new String[]{"This month so far", "", String.format(Locale.US, "%.1f kWh", monthKwh), "", p.money(monthCost)}, 0xFFFFB020, true, 13));
         // cost per km and savings this month
         double km = 0; for (Map.Entry<String, double[]> d : TripEnergy.get(c).history().entrySet()) if (d.getKey().startsWith(month)) km += d.getValue()[0];
         double kwhUsed = 0; for (Map.Entry<String, double[]> d : TripEnergy.get(c).history().entrySet()) if (d.getKey().startsWith(month)) kwhUsed += d.getValue()[1];
         double cost = monthCost > 0 ? monthCost : kwhUsed * p.priceHome();
         double petrol = km / p.petrolKmL() * p.petrolPrice();
         LinearLayout tiles = new LinearLayout(c);
-        tile(c, th, tiles, "Cost per km", km > 1 ? String.format(Locale.US, "฿ %.2f", cost / km) : "–", 0xFF4DA3FF);
-        tile(c, th, tiles, "Saved vs petrol car", km > 1 ? String.format(Locale.US, "฿ %,.0f", petrol - cost) : "–", 0xFF2EE59D);
-        tile(c, th, tiles, "Prices (Settings)", String.format(Locale.US, "home ฿%.1f · fast ฿%.1f", p.priceHome(), p.priceFast()), th.text);
+        tile(c, th, tiles, "Cost per km", km > 1 ? p.currency() + String.format(Locale.US, " %.2f", cost / km) : "–", 0xFF4DA3FF);
+        tile(c, th, tiles, "Saved vs petrol car", km > 1 ? p.money(petrol - cost) : "–", 0xFF2EE59D);
+        tile(c, th, tiles, "Prices (Settings)", String.format(Locale.US, "home %s %.1f · fast %.1f", p.currency(), p.priceHome(), p.priceFast()), th.text);
         list.addView(tiles);
         note(c, th, list, "Saved by itself when the battery goes up while parked. Home or fast is guessed from how fast it filled. "
-                + String.format(Locale.US, "Petrol car: %.0f km/l at ฿%.0f/l (Settings → Car care).", p.petrolKmL(), p.petrolPrice()));
+                + String.format(Locale.US, "Petrol car: %.0f km/l at %s %.0f/l (Settings → Car care).", p.petrolKmL(), p.currency(), p.petrolPrice()));
     }
 
     // ---------------- Monthly report ----------------
@@ -85,8 +85,8 @@ final class HistoryExtras {
         LinearLayout t1 = new LinearLayout(c);
         tile(c, th, t1, "Distance", String.format(Locale.US, "%,.0f km", km), th.text);
         tile(c, th, t1, "Energy", String.format(Locale.US, "%.0f kWh · %.1f/100", kwh, kwh / km * 100), 0xFFFFB020);
-        tile(c, th, t1, charged >= 0 ? "Cost (charges)" : "Cost (estimated)", String.format(Locale.US, "฿ %,.0f", cost), 0xFF4DA3FF);
-        tile(c, th, t1, "Saved vs petrol", String.format(Locale.US, "฿ %,.0f", petrol - cost), 0xFF2EE59D);
+        tile(c, th, t1, charged >= 0 ? "Cost (charges)" : "Cost (estimated)", p.money(cost), 0xFF4DA3FF);
+        tile(c, th, t1, "Saved vs petrol", p.money(petrol - cost), 0xFF2EE59D);
         list.addView(t1);
         LinearLayout t2 = new LinearLayout(c);
         tile(c, th, t2, "Best day", bestDay == null ? "–" : Integer.parseInt(bestDay.substring(8)) + " " + MON[m - 1] + String.format(Locale.US, " · %.1f/100", best), th.text);

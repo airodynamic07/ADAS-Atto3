@@ -194,6 +194,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
                 String[] p = v.split(":");
                 try { engineHost().soundLevel(p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3])); } catch (Throwable ignored) { }
             }
+            else if (v.startsWith("ghostv:")) sendBroadcast(new Intent(GhostActivity.ACTION_VOICE).setPackage(getPackageName()).putExtra("cmd", v.substring(7)));   // (2026-12-22) race voice commands: the window stays as it is
             else if (v.startsWith("ghost:")) engineHost().shareToGhost("&ghost_cmd=" + android.net.Uri.encode(v.substring(6)));
             else if (v.equals("settings")) openSettings();
             else if (v.equals("netflix") && panels[2] instanceof InfoPanel) ((InfoPanel) panels[2]).openNetflix();   // (test, 2026-12-06)
@@ -379,7 +380,8 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         side.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
         panels[0] = new DrivePanel(this, th, prefs, settingsButton(th));
         ((DrivePanel) panels[0]).setRouteOpener(() -> { routeOpen = true; showRoute(); });
-        ((DrivePanel) panels[0]).setHistoryOpener(() -> { historyOpen = true; showHistory(); });
+        // (Air 2026-12-22) History + Map: the days on the right and today's route in the middle; a tapped day goes on the map
+        ((DrivePanel) panels[0]).setHistoryOpener(() -> { historyOpen = true; historyDay = null; showHistory(); });
         panels[1] = new EnginePanel(engineHost(), th);
         panels[2] = new InfoPanel(this, th, prefs);
         // Ghost Race open: it fills the left + middle windows; the right window and the graph stay
@@ -424,7 +426,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         });
         engineHost().addGhostClose(th);
         if (routeOpen && !wide) showRoute();   // stays open across a theme change
-        if (historyOpen) showHistory();
+        if (historyOpen) showHistory();   // its day map comes back with it
         turnCam.attach(bodies[1], th);
 
         FrameLayout graphBox = new FrameLayout(this);
@@ -451,14 +453,26 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
     // Driving history: covers the right window (the Today card opens it); ✕ closes it
     private boolean historyOpen;
     private HistoryOverlay history;
+    private String historyDay;   // the day History shows on the map (null = today)
     private void showHistory() {
         if (history != null && history.getParent() != null) ((android.view.ViewGroup) history.getParent()).removeView(history);
         history = new HistoryOverlay(this, theme, () -> {
             historyOpen = false;
             if (history != null && history.getParent() != null) ((android.view.ViewGroup) history.getParent()).removeView(history);
             history = null;
-        });
+            closeRoute();   // the map goes with it
+        }, day -> { historyDay = day; showHistoryMap(); }, historyDay);
         bodies[0].addView(history, new FrameLayout.LayoutParams(-1, -1));
+        showHistoryMap();
+    }
+
+    /** the day History has chosen, on the map in the middle window (its ✕ closes only the map) */
+    private void showHistoryMap() {
+        if (bodies[1] == null || (engineHost().ghostOpen() && !engineHost().ghostInWindow())) return;   // big Ghost Race covers the middle window
+        if (route != null && route.getParent() != null) ((android.view.ViewGroup) route.getParent()).removeView(route);
+        routeOpen = false;   // not the Every day Map list: History brings this one back
+        route = new RouteOverlay(this, theme, this::closeRoute, historyDay, null);
+        bodies[1].addView(route, new FrameLayout.LayoutParams(-1, -1));
     }
 
     // Today's route map: covers the middle window (Engine Sound keeps playing underneath); ✕ closes it

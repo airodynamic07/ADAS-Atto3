@@ -107,7 +107,7 @@ final class TripScore {
         LinearLayout tiles2 = new LinearLayout(c);
         tile(c, th, tiles2, "Hard brakes", String.valueOf(r.brakes), th.text, null);
         tile(c, th, tiles2, "Top speed", Math.round(r.top) + " km/h", th.text, null);
-        tile(c, th, tiles2, "Cost of this trip", String.format(Locale.US, "฿ %.0f", r.cost), 0xFF4DA3FF, null);
+        tile(c, th, tiles2, "Cost of this trip", new Prefs(c).money(r.cost), 0xFF4DA3FF, null);
         box.addView(tiles2);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
         over.addView(box, lp);

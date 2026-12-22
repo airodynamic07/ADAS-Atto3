@@ -401,7 +401,8 @@ public final class SettingsDialog {
         gCare.addView(bw2);
 
         section(c, gCare, th, "Prices for the charging log and trip cost");
-        String[][] prices = {{"priceHome", "Home charging ฿/kWh"}, {"priceFast", "Fast charger ฿/kWh"}, {"petrolKmL", "Petrol car km/litre"}, {"petrolPrice", "Petrol ฿/litre"}};
+        String cur = prefs.currency();
+        String[][] prices = {{"priceHome", "Home charging " + cur + "/kWh"}, {"priceFast", "Fast charger " + cur + "/kWh"}, {"petrolKmL", "Petrol car km/litre"}, {"petrolPrice", "Petrol " + cur + "/litre"}};
         float[] pv = {prefs.priceHome(), prefs.priceFast(), prefs.petrolKmL(), prefs.petrolPrice()};
         LinearLayout pr1 = row(c), pr2 = row(c);
         for (int i = 0; i < 4; i++) {

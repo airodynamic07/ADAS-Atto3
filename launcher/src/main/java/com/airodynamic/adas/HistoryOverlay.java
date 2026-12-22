@@ -32,8 +32,16 @@ final class HistoryOverlay extends FrameLayout {
     private final Set<String> open = new HashSet<>();   // folded months / years the user opened
     private final Runnable tick = this::refresh;
 
-    HistoryOverlay(Context c, Theme th, Runnable onClose) {
+    /** (Air 2026-12-22) History + Map: a tapped day is shown on the map in the middle window, and marked here */
+    private final java.util.function.Consumer<String> onDay;
+    private String shownDay;
+
+    HistoryOverlay(Context c, Theme th, Runnable onClose) { this(c, th, onClose, null, null); }
+
+    HistoryOverlay(Context c, Theme th, Runnable onClose, java.util.function.Consumer<String> onDay, String shownDay) {
         super(c);
+        this.onDay = onDay;
+        this.shownDay = shownDay;
         this.th = th;
         setBackground(Ui.round(th.panel, th.accent, 20, c));
         setClipToOutline(true);
@@ -140,7 +148,14 @@ final class HistoryOverlay extends FrameLayout {
                 for (Map.Entry<String, double[]> d : days) {
                     boolean isToday = d.getKey().equals(today);
                     int dd = Integer.parseInt(d.getKey().substring(8, 10));
-                    list.addView(row(cells(dd + " " + MON[mi] + (isToday ? " · today" : ""), d.getValue()), isToday ? th.accent : th.text, false, 13, 0, speed(d.getValue())));
+                    boolean shown = onDay != null && d.getKey().equals(shownDay == null ? today : shownDay);
+                    LinearLayout dr = row(cells(dd + " " + MON[mi] + (isToday ? " · today" : "") + (shown ? "  🗺" : ""), d.getValue()), isToday ? th.accent : th.text, false, 13,
+                            shown ? 0x40FF8A1F : 0, speed(d.getValue()));
+                    if (onDay != null) {
+                        final String key = d.getKey();
+                        dr.setOnClickListener(v -> { shownDay = key; onDay.accept(key); refresh(); });
+                    }
+                    list.addView(dr);
                 }
             }
             if (y.equals(thisYear)) {

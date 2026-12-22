@@ -25,6 +25,20 @@ public class GhostActivity extends Activity {
     private final android.content.BroadcastReceiver hideRx = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, Intent i) { moveTaskToBack(true); }
     };
+    /** (Air 2026-12-22) a Ghost Race voice command ("action:ghost"), done on the page where it is: the window keeps its size
+     *  and place (the old way, through the address, made it big) */
+    static final String ACTION_VOICE = "com.airodynamic.adas.GHOST_VOICE";
+    private final android.content.BroadcastReceiver voiceRx = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            String v = i.getStringExtra("cmd");
+            if (v == null || gecko == null) return;
+            int k = v.indexOf(':');
+            String act = (k < 0 ? v : v.substring(0, k)).replaceAll("[^a-z_]", ""), who = (k < 0 ? "" : v.substring(k + 1)).replace("'", "").replace("\\", "");
+            // the ghost's name goes in %-encoded (Thai letters, no quotes can break out)
+            gecko.load(MINI_JS.substring(0, MINI_JS.length() - "void 0".length()) + ROUTE_JS + VOICE_JS
+                    + "window.__nlCmd('" + act + "',decodeURIComponent('" + android.net.Uri.encode(who) + "'));void 0");
+        }
+    };
     private String baseUrl;
     private FrameLayout frame;
     /** Window frame in the launcher's colour: blue, red, or black for the white theme (user, 2026-11-12). */
@@ -167,6 +181,25 @@ public class GhostActivity extends Activity {
             + "requestAnimationFrame(tk);setInterval(function(){var dt=Math.max(1,(Date.now()-t0)/1000);t0=Date.now();"
             + "sd('perf?f='+(fr/dt).toFixed(1)+'&s='+sl+'&h='+(d.hidden?1:0));fr=0;sl=0;lt=0;},30000);"
             + "})();void 0";
+    /** (Air 2026-12-22) voice: window.__nlCmd(action, ghost) does it on the page. rec / play / pause / stop press Ghost
+     *  Race's own buttons (__nlBtn); compare / close_ghost / show_graph / close_graph / reposition use the small hook in
+     *  Ghost Race v75 (window.__nlVoice); whole_route / follow press the ◎ button that ROUTE_JS made "whole route".
+     *  A ghost is named by its colour (purple, cyan, orange, pink, white = traffic) or its number (1 = the first ghost). */
+    private static final String VOICE_JS = "if(!window.__nlCmd){window.__nlCmd=function(a,c){var V=window.__nlVoice,d=document;"
+            + "function pick(c){var g=V?V.ghosts():[];c=(c||'').toLowerCase();"
+            + "var w=/purple|violet|lilac|\u0e21\u0e48\u0e27\u0e07/.test(c)?'b79cf7':/cyan|blue|teal|\u0e1f\u0e49\u0e32|\u0e19\u0e49\u0e33\u0e40\u0e07\u0e34\u0e19/.test(c)?'06b6d4'"
+            + ":/orange|yellow|amber|gold|\u0e2a\u0e49\u0e21|\u0e40\u0e2b\u0e25\u0e37\u0e2d\u0e07/.test(c)?'f59e0b':/pink|red|magenta|rose|\u0e0a\u0e21\u0e1e\u0e39|\u0e41\u0e14\u0e07/.test(c)?'ec4899'"
+            + ":/white|traffic|\u0e02\u0e32\u0e27|\u0e08\u0e23\u0e32\u0e08\u0e23/.test(c)?'ffffff':null;"
+            + "for(var i=0;w&&i<g.length;i++)if((g[i].color||'').replace('#','').toLowerCase()===w)return g[i];"
+            + "var n=/([1-9])/.exec(c);return n&&g[+n[1]-1]?g[+n[1]-1]:null;}"
+            + "if(a==='rec'||a==='play'||a==='pause'||a==='stop'){if(window.__nlBtn)window.__nlBtn(a);return;}"
+            + "if(!V&&a!=='whole_route'&&a!=='follow')return;"
+            + "if(a==='compare'){var g=pick(c);if(g)V.compare(g.key);return;}"
+            + "if(a==='close_ghost'){var h=pick(c);if(h&&h.id)V.remove(h.id);return;}"
+            + "if(a==='show_graph'||a==='close_graph'){V.graph(a==='show_graph');return;}"
+            + "if(a==='reposition'){V.repos();return;}"
+            + "if(a==='whole_route'||a==='follow'){var on=d.documentElement.hasAttribute('data-nl-ov'),b=d.querySelector('.map-area__recenter');"
+            + "if(b&&(a==='whole_route')!==on)b.click();}};}";
     /** a moment after the # change, so this never cuts that change short */
     /** (Air 2026-12-15) the small window also shows Ghost Race's own first two cards (Time gap, Distance diff) over the map,
      *  bottom left and right above the buttons: the same cards, so a tap switches them as in the big window. G = a card. */
@@ -708,6 +741,7 @@ public class GhostActivity extends Activity {
             gecko = new GeckoGhost(this, baseUrl, density);
             registerReceiver(themeRx, new android.content.IntentFilter(ACTION_THEME));
             registerReceiver(hideRx, new android.content.IntentFilter(ACTION_HIDE));
+            registerReceiver(voiceRx, new android.content.IntentFilter(ACTION_VOICE));
             android.content.IntentFilter sf = new android.content.IntentFilter(ACTION_MOVE);
             sf.addAction(ACTION_ASK);
             registerReceiver(slotRx, sf);
@@ -879,6 +913,7 @@ public class GhostActivity extends Activity {
         try { unregisterReceiver(slotRx); } catch (Exception ignored) { }
         try { unregisterReceiver(themeRx); } catch (Exception ignored) { }
         try { unregisterReceiver(hideRx); } catch (Exception ignored) { }
+        try { unregisterReceiver(voiceRx); } catch (Exception ignored) { }
         if (netCb != null) try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception ignored) { }
         if (gecko != null) gecko.close();
         if (isFinishing()) {   // a normal close: clear the "running" mark (see onCreate)

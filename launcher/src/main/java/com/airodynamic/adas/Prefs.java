@@ -114,6 +114,18 @@ public final class Prefs {
     public float petrolKmL() { return p.getFloat("petrolKmL", 15f); }
     public float petrolPrice() { return p.getFloat("petrolPrice", 36f); }
     public void setPrice(String key, float v) { p.edit().putFloat(key, v).apply(); }
+    /** (Air 2026-12-22) the money sign shown everywhere (฿ until changed: Bht, USD, NZD or anything typed) */
+    public String currency() { String s = p.getString("currency", "฿").trim(); return s.isEmpty() ? "฿" : s; }
+    public void setCurrency(String s) { p.edit().putString("currency", s == null ? "" : s.trim()).apply(); }
+    /** amount with the money sign: "฿9.60", "Bht 9.60", "NZD 163" (2 decimals under 100) */
+    public String money(double v) {
+        String cur = currency();
+        String n = Math.abs(v) < 100 ? String.format(java.util.Locale.US, "%.2f", v) : String.format(java.util.Locale.US, "%,.0f", v);
+        return cur.length() == 1 ? cur + n : cur + " " + n;
+    }
+    /** the Cost card's view: 0 this trip, 1 today, 2 charge to charge */
+    public int costMode() { return p.getInt("costMode", 0); }
+    public void setCostMode(int m) { p.edit().putInt("costMode", Math.max(0, Math.min(2, m))).apply(); }
     public int myPastKm() { return p.getInt("myPastKm2", 20); }   // default 20 km (Air 2026-12-01)
     public void setMyPastKm(int v) { p.edit().putInt("myPastKm2", v).apply(); }
     public int myAheadKm() { return p.getInt("myAheadKm", 5); }

@@ -249,7 +249,8 @@ final class RouteMapView extends View {
             p.setColor(th.muted);
             p.setTextSize(15 * d);
             p.setTextAlign(Paint.Align.CENTER);
-            c.drawText("Today's route appears once you drive (GPS)", w / 2f, h / 2f, p);
+            // (2026-12-22) History + Map: a day from before 23 Nov 2026 (or without GPS) has no route saved
+            c.drawText(fixedDay != null ? "No route saved for this day" : "Today's route appears once you drive (GPS)", w / 2f, h / 2f, p);
             p.setTextAlign(Paint.Align.LEFT);
             return;
         }

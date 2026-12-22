@@ -274,6 +274,7 @@ final class RangeGraph extends LinearLayout {
         private final SharedPreferences store;
         final Series[] series = {new Series(), new Series(), new Series()};
         private double lastTripKm = -1, lastTodayKm = -1, totalKm, chargeBaseKm;
+        private double lastTodayKwh = -1, chargeKwh;   // (Air 2026-12-22) kWh used since the last charge, for the Cost card
         private long tripStart;
         private double lastSoc = Double.NaN;
         private String day;
@@ -291,7 +292,11 @@ final class RangeGraph extends LinearLayout {
             series[2].load(store.getString("charge2", ""));
             totalKm = Double.longBitsToDouble(store.getLong("total", 0));
             chargeBaseKm = Double.longBitsToDouble(store.getLong("chargeBase", 0));
+            chargeKwh = Double.longBitsToDouble(store.getLong("chargeKwh", 0));
         }
+
+        /** kWh used since the battery was last charged (Cost card, Charge to charge) */
+        synchronized double chargeKwh() { return chargeKwh; }
 
         /** {NEDC (the car's display), WLTP (× 420/480), My range (100 % your own driving)}; NaN when unknown. */
         static double[] ranges(Context c, CarData.State s) {
@@ -319,15 +324,18 @@ final class RangeGraph extends LinearLayout {
             if (!today.equals(day)) {
                 // C to C: a dashed line where the new day starts, with its date
                 if (!day.isEmpty()) series[2].mark(totalKm - chargeBaseKm, new java.text.SimpleDateFormat("dd/MM", Locale.US).format(new java.util.Date()));
-                day = today; series[1].clear(); lastTodayKm = -1;
+                day = today; series[1].clear(); lastTodayKm = -1; lastTodayKwh = -1;
             }
             double tk = te.todayKm();
             if (lastTodayKm >= 0) totalKm += tk >= lastTodayKm ? tk - lastTodayKm : tk;
             lastTodayKm = tk;
+            double tkw = te.todayKwh();
+            if (lastTodayKwh >= 0) chargeKwh += tkw >= lastTodayKwh ? tkw - lastTodayKwh : tkw;
+            lastTodayKwh = tkw;
             // charged: battery % went up while parked in P -> "Charge to charge" starts again (from the % after charging)
             boolean still = (Double.isNaN(s.speedKmh) || s.speedKmh < 1) && s.gear >= 0 && s.gear < 2;
             if (!Double.isNaN(s.socPct)) {
-                if (!Double.isNaN(lastSoc) && still && s.socPct >= lastSoc + 1) { series[2].clear(); chargeBaseKm = totalKm; }
+                if (!Double.isNaN(lastSoc) && still && s.socPct >= lastSoc + 1) { series[2].clear(); chargeBaseKm = totalKm; chargeKwh = 0; }
                 if (Double.isNaN(lastSoc) || !still || s.socPct < lastSoc || s.socPct >= lastSoc + 1) lastSoc = s.socPct;
             }
             // a real new trip (car turned off, or Reset) starts the trip view again
@@ -348,7 +356,7 @@ final class RangeGraph extends LinearLayout {
                 savedAt = s.at;
                 store.edit().putString("day", day).putString("trip2", series[0].save()).putLong("tripKm", Double.doubleToLongBits(lastTripKm)).putLong("tripStart", tripStart)
                         .putString("today2", series[1].save()).putString("charge2", series[2].save())
-                        .putLong("total", Double.doubleToLongBits(totalKm)).putLong("chargeBase", Double.doubleToLongBits(chargeBaseKm)).apply();
+                        .putLong("total", Double.doubleToLongBits(totalKm)).putLong("chargeBase", Double.doubleToLongBits(chargeBaseKm)).putLong("chargeKwh", Double.doubleToLongBits(chargeKwh)).apply();
             }
         }
 

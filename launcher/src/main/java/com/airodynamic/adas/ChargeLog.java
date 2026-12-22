@@ -84,6 +84,15 @@ final class ChargeLog implements CarData.Listener {
         } catch (Exception ignored) { }
     }
 
+    /** (Air 2026-12-22) the price of the energy in the battery now: the last charge's (fast or home, guessed from how
+     *  fast it filled); home when no charge is saved yet */
+    static double priceNow(Context c) {
+        Prefs p = new Prefs(c);
+        List<Entry> a = get(c).all();
+        return !a.isEmpty() && a.get(0).fast ? p.priceFast() : p.priceHome();
+    }
+    static boolean lastWasFast(Context c) { List<Entry> a = get(c).all(); return !a.isEmpty() && a.get(0).fast; }
+
     /** newest first */
     synchronized List<Entry> all() {
         List<Entry> out = new ArrayList<>();

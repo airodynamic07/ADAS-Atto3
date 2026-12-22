@@ -43,6 +43,14 @@ final class CarControl {
         f.put(fn("set_ac_auto", "A/C AUTO mode (แอร์ออโต้) on or off.", props("on", "boolean", "true = on, false = off")));
         f.put(fn("set_range_view", "Which view the range graph (and its numbers) shows: trip (this trip), today, or charge (charge to charge).",
                 props("view", "string", "trip, today or charge")));
+        // (Air 2026-12-22) the Cost card: which view, and the prices / currency (shared with Settings, the charging log and History)
+        f.put(fn("set_cost_view", "Which view the Cost card shows (ค่าไฟ): trip (this trip, ทริปนี้), today (วันนี้), or charge (since the last charge, ตั้งแต่ชาร์จครั้งล่าสุด). "
+                + "To just ask what something cost, use get_car_info (cost_this_trip, cost_today, cost_since_charge).", props("view", "string", "trip, today or charge")));
+        f.put(fn("set_electricity_price", "Set the electricity price per kWh (ค่าไฟหน่วยละ) and/or the currency (สกุลเงิน: Bht, USD, NZD, ...). which: home (home charging, the usual) or fast "
+                + "(fast charger). Pass only what the driver said.", new JSONObject().put("type", "object").put("properties", new JSONObject()
+                .put("price", new JSONObject().put("type", "number").put("description", "price per kWh, e.g. 4.8"))
+                .put("which", new JSONObject().put("type", "string").put("description", "home or fast; home when not said"))
+                .put("currency", new JSONObject().put("type", "string").put("description", "the money sign or code as said, e.g. Bht, USD, NZD")))));
         JSONObject gp = new JSONObject().put("type", "object").put("properties", new JSONObject()
                 .put("speed_average_m", new JSONObject().put("type", "integer").put("description", "speed line moving average in metres: 0 = real time, or 100, 200, 300, 500, 1000"))
                 .put("power_average_m", new JSONObject().put("type", "integer").put("description", "power / consumption line moving average in metres: 0 = real time, or 100, 200, 300, 500, 1000"))
@@ -113,6 +121,17 @@ final class CarControl {
                 props("action", "string", "open, big, small, close or netflix")));
         f.put(fn("youtube_video", "Search and open a YouTube video. Always call it when asked; the app itself decides if it may open.",
                 props("query", "string", "what to search for, e.g. Radiohead Creep live")));
+        // (Air 2026-12-22) "Ghost Race pause / record / stop", "compare to the orange ghost", "close the orange ghost",
+        // "show the graph", "reposition", "show the whole route"
+        JSONObject grp = new JSONObject().put("type", "object").put("properties", new JSONObject()
+                .put("action", new JSONObject().put("type", "string").put("description", "record (start recording, อัด / บันทึก), play (start a run without recording, เล่น / วิ่ง), "
+                        + "pause (pause, or carry on when paused: หยุดชั่วคราว / พัก / ไปต่อ), stop (stop and finish, หยุด / จบ), compare (which ghost the Time gap and Distance cards compare with, เทียบกับ), "
+                        + "close_ghost (take one ghost out of the run, ปิดผี / เอาผีออก), show_graph (open the speed graph, เปิดกราฟ), close_graph (ปิดกราฟ), "
+                        + "reposition (move every ghost to where the car is now, ย้ายผีมาที่ฉัน / รีโพซิชั่น), whole_route (map: show the whole route, ดูเส้นทางทั้งหมด), follow (map: back to following the car, กลับมาตามรถ)"))
+                .put("ghost", new JSONObject().put("type", "string").put("description", "for compare / close_ghost: the ghost's colour as said (purple ม่วง, cyan / blue ฟ้า, orange ส้ม, pink / red ชมพู / แดง, white / traffic ขาว) or its number (1, 2, 3)")))
+                .put("required", new JSONArray().put("action"));
+        f.put(fn("ghost_race_control", "Control a run in Ghost Race that is already open: record, play, pause, stop, compare with a ghost, close one ghost, show or close the speed graph, "
+                + "reposition every ghost to the car, show the whole route. Use it for 'Ghost Race pause', 'Ghost Race record', 'compare to the orange ghost', 'close the orange ghost' and the like.", grp));
         f.put(fn("navigate_ghost_race", "Open Ghost Race (the driver's own navigation and race app in this launcher) with a destination: use"
                 + " it when the driver says Ghost Race (or its favourites), else use navigate (Google Maps). Ghost Race first looks the"
                 + " place up in the driver's own favourites list by name, so pass just the place's name as said (e.g. 'Seacon Square Golf').",
@@ -125,6 +144,15 @@ final class CarControl {
         JSONObject o = new JSONObject().put("name", name).put("description", desc);
         if (params != null) o.put("parameters", params);
         return o;
+    }
+
+    /** Ghost Race runs in its own process (":ghost"): it's open when that process is */
+    private boolean ghostAlive() {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            for (android.app.ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) if (p.processName != null && p.processName.endsWith(":ghost")) return true;
+            return false;
+        } catch (Throwable t) { return true; }   // can't tell: try anyway
     }
 
     private static JSONObject props(String name, String type, String desc) throws Exception {
@@ -165,6 +193,27 @@ final class CarControl {
                     if (m < 0) return res(false, "say trip, today or charge to charge");
                     c.getSharedPreferences("range_graph", Context.MODE_PRIVATE).edit().putInt("mode", m).apply();
                     return res(true, "range graph shows " + (m == 0 ? "this trip" : m == 1 ? "today" : "charge to charge"));
+                }
+                case "set_cost_view": {
+                    String v = a.optString("view", "").toLowerCase(Locale.US);
+                    int m = v.startsWith("tod") || v.contains("วันนี้") ? 1 : v.startsWith("char") || v.contains("since") || v.contains("ชาร์จ") ? 2 : v.startsWith("trip") || v.contains("ทริป") ? 0 : -1;
+                    if (m < 0) return res(false, "say trip, today or since the last charge");
+                    new Prefs(c).setCostMode(m);
+                    return res(true, "the Cost card shows " + (m == 0 ? "this trip" : m == 1 ? "today" : "since the last charge"));
+                }
+                case "set_electricity_price": {
+                    Prefs pr = new Prefs(c);
+                    StringBuilder said = new StringBuilder();
+                    String cur = a.optString("currency", "").trim();
+                    if (!cur.isEmpty()) { pr.setCurrency(cur); said.append("currency ").append(pr.currency()).append(". "); }
+                    double price = a.optDouble("price", Double.NaN);
+                    if (!Double.isNaN(price)) {
+                        if (price <= 0 || price > 1000) return res(false, "that price doesn't look right");
+                        boolean fast = a.optString("which", "home").toLowerCase(Locale.US).startsWith("fast");
+                        pr.setPrice(fast ? "priceFast" : "priceHome", (float) price);
+                        said.append(fast ? "fast charger " : "home charging ").append(pr.currency()).append(' ').append(price).append(" per kWh.");
+                    }
+                    return said.length() == 0 ? res(false, "say a price per kWh or a currency") : res(true, said.toString().trim());
                 }
                 case "set_trip_graph": {
                     Prefs pr = new Prefs(c);
@@ -240,7 +289,7 @@ final class CarControl {
                     Prefs pc = new Prefs(c);
                     String month = new java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(new java.util.Date());
                     double cost = ChargeLog.get(c).monthCost(month, pc);
-                    return res(true, CarCare.summary(c) + (cost >= 0 ? String.format(java.util.Locale.US, " Charging this month: %.0f baht.", cost) : ""));
+                    return res(true, CarCare.summary(c) + (cost >= 0 ? " Charging this month: " + new Prefs(c).money(cost) + "." : ""));
                 }
                 case "set_auto_sport": {
                     Prefs pr = new Prefs(c);
@@ -264,6 +313,21 @@ final class CarControl {
                             : act.startsWith("avoid") ? "avoid_tolls" : act.startsWith("allow") ? "allow_tolls" : act.startsWith("fast") ? "fastest" : act.startsWith("short") ? "shortest" : "";
                     if (cmd.isEmpty()) return res(false, "unknown Ghost Race action " + act);
                     return voice("ghost:" + cmd, "Ghost Race: " + act.replace('_', ' ') + (cmd.contains("toll") || cmd.endsWith("est") ? " (applies to the next route search)" : ""));
+                }
+                case "ghost_race_control": {
+                    String act = a.optString("action", "").toLowerCase(Locale.US).trim().replace(' ', '_');
+                    String who = a.optString("ghost", "").trim();
+                    String cmd = act.startsWith("rec") ? "rec" : act.startsWith("play") || act.startsWith("run") ? "play" : act.startsWith("pause") || act.startsWith("resume") || act.startsWith("continue") ? "pause"
+                            : act.startsWith("stop") || act.startsWith("finish") ? "stop" : act.startsWith("compar") ? "compare" : act.startsWith("close_g") || act.startsWith("remove") ? "close_ghost"
+                            : act.startsWith("show_g") || act.equals("graph") ? "show_graph" : act.startsWith("close_gr") || act.startsWith("hide_g") ? "close_graph"
+                            : act.startsWith("repos") ? "reposition" : act.startsWith("whole") || act.contains("overview") ? "whole_route" : act.startsWith("follow") ? "follow" : "";
+                    if (act.startsWith("close_graph")) cmd = "close_graph";
+                    if (cmd.isEmpty()) return res(false, "unknown Ghost Race action " + act);
+                    if (!ghostAlive()) return res(false, "Ghost Race isn't open: ask the driver to open it first");
+                    if ((cmd.equals("compare") || cmd.equals("close_ghost")) && who.isEmpty()) return res(false, "which ghost? (its colour or number)");
+                    String done = cmd.equals("compare") ? "the cards now compare with the " + who + " ghost" : cmd.equals("close_ghost") ? "the " + who + " ghost is taken out of the run"
+                            : cmd.equals("reposition") ? "every ghost on your road moved to your position" : cmd.equals("stop") ? "stopping (Ghost Race may ask to confirm)" : "done: " + act.replace('_', ' ');
+                    return voice("ghostv:" + cmd + ":" + who, "Ghost Race: " + done);
                 }
                 case "youtube_music_list": return ytmList(a.optString("which", "liked"));
                 case "set_defrost": return defrost(a.optBoolean("on", true));
@@ -334,6 +398,14 @@ final class CarControl {
         put(o, "range_nedc_km_fixed_from_start", g[4]); put(o, "range_wltp_km_fixed_from_start", g[5]); put(o, "range_epa_km_fixed_from_start", g[6]);
         put(o, "range_km_on_the_cars_own_dashboard", r[0]);
         put(o, "battery_left_kwh", s.battLeftKwh);
+        {   // (Air 2026-12-22) what the driving cost, at the price of the last charge (home or fast)
+            Prefs pr = new Prefs(c);
+            double price = ChargeLog.priceNow(c);
+            o.put("cost_this_trip", pr.money(Math.max(0, te.kwh) * price));
+            o.put("cost_today", pr.money(Math.max(0, te.todayKwh()) * price));
+            o.put("cost_since_charge", pr.money(Math.max(0, RangeGraph.Rec.get(c).chargeKwh()) * price));
+            o.put("cost_price_used", (ChargeLog.lastWasFast(c) ? "fast charger " : "home charging ") + pr.currency() + " " + price + " per kWh");
+        }
         put(o, "battery_health_percent", TripEnergy.get(c).health());   // calibrated daily from your driving
         put(o, "speed_kmh", s.speedKmh);
         double la = s.lat, ln = s.lng;   // where the car is: for "weather here", "near me"
