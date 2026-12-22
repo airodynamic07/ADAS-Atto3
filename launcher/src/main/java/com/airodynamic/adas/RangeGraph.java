@@ -34,15 +34,22 @@ final class RangeGraph extends LinearLayout {
     private static final int MAX_POINTS = 900;
     static final double NEDC_KM = 480, WLTP_KM = 420;
 
-    /** One view (trip / today / charge): where it started, and My range points {km, my range}. */
+    /** One view (trip / today / charge): where it started, and points {km, my range, the car's own range (NEDC) then}. */
     private static final class Series {
         final List<double[]> pts = new ArrayList<>();
         double soc0 = Double.NaN, health = 100, xRef;   // battery % and health at the start, and the km it was taken at
         double sm = Double.NaN, lastX = Double.NaN;      // smoothed My range
+        double lv = Double.NaN;                          // the car's own range last seen (for the solid live lines)
         /** dashed lines (Air 2026-11-23): Today = each new trip (its start time), C to C = each new day (its date) */
         final List<Object[]> marks = new ArrayList<>();
 
-        void clear() { pts.clear(); marks.clear(); soc0 = Double.NaN; sm = Double.NaN; lastX = Double.NaN; }
+        void clear() { pts.clear(); marks.clear(); soc0 = Double.NaN; sm = Double.NaN; lastX = Double.NaN; lv = Double.NaN; }
+
+        /** (Air 2026-12-22) the solid live lines: k 0 NEDC = the car's own range, 1 WLTP = × 420/480, 2 EPA = WLTP × 0.88 */
+        static double live(int k, double[] p) {
+            double n = p.length > 2 ? p[2] : Double.NaN;
+            return k == 0 ? n : k == 1 ? n * WLTP_KM / NEDC_KM : n * WLTP_KM / NEDC_KM * EPA_OF_WLTP;
+        }
 
         void mark(double x, String label) { if (!pts.isEmpty()) marks.add(new Object[]{x, label}); }
 
@@ -54,7 +61,8 @@ final class RangeGraph extends LinearLayout {
             return Math.max(0, start - (x - xRef));
         }
 
-        void add(double x, double soc, double health, double own) {
+        void add(double x, double soc, double health, double own, double car) {
+            if (!Double.isNaN(car)) lv = car;
             if (Double.isNaN(soc0) && !Double.isNaN(soc)) { soc0 = soc; this.health = health; xRef = x; }
             if (Double.isNaN(soc0)) return;
             // (Air 2026-11-29) each view keeps the battery as it was when it started (after charging / new day / new trip):
@@ -76,7 +84,7 @@ final class RangeGraph extends LinearLayout {
             if (Double.isNaN(sm)) sm = wl;
             else if (x > lastX) sm += (target - sm) * Math.min(1, (x - lastX) / 6.0);   // (Air 2026-12-03: option B) one smooth curve: changes spread over ~6 km, no small wobbles
             lastX = x;
-            double[] p = {x, sm};
+            double[] p = {x, sm, lv};
             int n = pts.size();
             if (n < 2 || x - pts.get(n - 2)[0] >= STEP_KM) pts.add(p); else pts.set(n - 1, p);
             if (pts.size() > MAX_POINTS) {
@@ -88,7 +96,7 @@ final class RangeGraph extends LinearLayout {
 
         String save() {
             StringBuilder b = new StringBuilder(String.format(Locale.US, "%.2f,%.2f,%.3f,%.2f,%.3f|", soc0, health, xRef, sm, lastX));
-            for (double[] p : pts) b.append(String.format(Locale.US, "%.2f,%.1f;", p[0], p[1]));
+            for (double[] p : pts) b.append(String.format(Locale.US, "%.2f,%.1f,%.1f;", p[0], p[1], p.length > 2 ? p[2] : Double.NaN));
             b.append('#');
             for (Object[] m : marks) b.append(String.format(Locale.US, "%.2f,%s;", (Double) m[0], m[1]));
             return b.toString();
@@ -105,8 +113,9 @@ final class RangeGraph extends LinearLayout {
                 if (body.contains("#")) { mk = body.substring(body.indexOf('#') + 1); body = body.substring(0, body.indexOf('#')); }
                 for (String part : body.split(";")) {
                     String[] v = part.split(",");
-                    if (v.length == 2) pts.add(new double[]{Double.parseDouble(v[0]), Double.parseDouble(v[1])});
+                    if (v.length >= 2) pts.add(new double[]{Double.parseDouble(v[0]), Double.parseDouble(v[1]), v.length > 2 ? Double.parseDouble(v[2]) : Double.NaN});
                 }
+                if (!pts.isEmpty()) lv = pts.get(pts.size() - 1)[2];
                 for (String part : mk.split(";")) {
                     String[] v = part.split(",", 2);
                     if (v.length == 2) marks.add(new Object[]{Double.parseDouble(v[0]), v[1]});
@@ -116,7 +125,7 @@ final class RangeGraph extends LinearLayout {
 
         Series copy() {
             Series c = new Series();
-            c.pts.addAll(pts); c.marks.addAll(marks); c.soc0 = soc0; c.health = health; c.xRef = xRef; c.sm = sm; c.lastX = lastX;
+            c.pts.addAll(pts); c.marks.addAll(marks); c.soc0 = soc0; c.health = health; c.xRef = xRef; c.sm = sm; c.lastX = lastX; c.lv = lv;
             return c;
         }
     }
@@ -124,6 +133,7 @@ final class RangeGraph extends LinearLayout {
     private final Theme th;
     private final SharedPreferences store;
     private TextView pick;
+    private final TextView[] fixedT = new TextView[3];   // the fixed (dashed) ranges in the top row
     private final Plot plot;
     private int mode;
     private final Rec rec;
@@ -140,9 +150,10 @@ final class RangeGraph extends LinearLayout {
         setPadding(Ui.dp(c, 8), Ui.dp(c, 3), Ui.dp(c, 6), Ui.dp(c, 2));
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(legend(c, "NEDC", NEDC));
-        top.addView(legend(c, "WLTP", WLTP));
-        top.addView(legend(c, "EPA", EPA));
+        // (Air 2026-12-22) dashed = fixed from the start (its km shown here), solid = live from the car (km at the line ends)
+        String[] names = {"NEDC", "WLTP", "EPA"};
+        int[] cols = {NEDC, WLTP, EPA};
+        for (int k = 0; k < 3; k++) { fixedT[k] = fixedLegend(c, names[k], cols[k]); top.addView(fixedT[k]); }
         top.addView(legend(c, "My range", MY));
         top.addView(new View(c), new LayoutParams(0, 1, 1f));
         // one button: shows what you see; a tap pops up the choices (user, 2026-11-21: was three chips, "Charge" got cut off)
@@ -165,6 +176,41 @@ final class RangeGraph extends LinearLayout {
         t.setText(s);
         t.setPadding(0, 0, Ui.dp(c, 6), 0);
         return t;
+    }
+
+    /** a short dashed line in the colour, then the name; the fixed km is added as it is known */
+    private TextView fixedLegend(Context c, String name, int color) {
+        TextView t = Ui.text(c, name, 10.5f, th.muted, false);
+        t.setTag(name);
+        final float dd = getResources().getDisplayMetrics().density;
+        android.graphics.drawable.Drawable dl = new android.graphics.drawable.Drawable() {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(Canvas cv) {
+                android.graphics.Rect b = getBounds();
+                p.setColor(color); p.setStrokeWidth(2.2f * dd);
+                float y = b.exactCenterY(), seg = 3.5f * dd;
+                for (float x = b.left; x < b.right; x += seg * 2) cv.drawLine(x, y, Math.min(b.right, x + seg), y, p);
+            }
+            @Override public void setAlpha(int a) { }
+            @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+        dl.setBounds(0, 0, Math.round(16 * dd), Math.round(6 * dd));
+        t.setCompoundDrawables(dl, null, null, null);
+        t.setCompoundDrawablePadding(Math.round(3 * dd));
+        t.setPadding(0, 0, Ui.dp(c, 8), 0);
+        return t;
+    }
+
+    /** the fixed km next to each name in the top row (set after drawing, not during it) */
+    private void showFixed(double[] v) {
+        for (int k = 0; k < 3; k++) {
+            String s = fixedT[k].getTag() + (Double.isNaN(v[k]) ? "" : "  " + Math.round(v[k]));
+            android.text.SpannableString sp = new android.text.SpannableString(s);
+            int at = s.indexOf("  ");
+            if (at > 0) { sp.setSpan(new android.text.style.ForegroundColorSpan(th.text), at, s.length(), 0); sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, s.length(), 0); }
+            if (!s.equals(fixedT[k].getText().toString())) fixedT[k].setText(sp);
+        }
     }
 
     private void showMode() {
@@ -294,9 +340,10 @@ final class RangeGraph extends LinearLayout {
                 tripStart = te.startedAt;
             }
             lastTripKm = te.km;
-            series[0].add(te.km, s.socPct, health, own);
-            series[1].add(tk, s.socPct, health, own);
-            series[2].add(totalKm - chargeBaseKm, s.socPct, health, own);
+            double car = s.rangeKm > 0 ? s.rangeKm : Double.NaN;   // the car's own range now: the solid live lines
+            series[0].add(te.km, s.socPct, health, own, car);
+            series[1].add(tk, s.socPct, health, own, car);
+            series[2].add(totalKm - chargeBaseKm, s.socPct, health, own, car);
             if (s.at - savedAt > 30_000) {
                 savedAt = s.at;
                 store.edit().putString("day", day).putString("trip2", series[0].save()).putLong("tripKm", Double.doubleToLongBits(lastTripKm)).putLong("tripStart", tripStart)
@@ -313,15 +360,20 @@ final class RangeGraph extends LinearLayout {
             int m = app.getSharedPreferences("range_graph", Context.MODE_PRIVATE).getInt("mode", 0);
             Series sr = series[Math.max(0, Math.min(2, m))];
             if (sr.pts.isEmpty()) sr = series[0];
-            if (sr.pts.isEmpty()) return new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN};
-            double x = sr.pts.get(sr.pts.size() - 1)[0];
-            return new double[]{sr.ref(0, x), sr.ref(1, x), sr.ref(2, x), sr.pts.get(sr.pts.size() - 1)[1]};
+            if (sr.pts.isEmpty()) return new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+            double[] p = sr.pts.get(sr.pts.size() - 1);
+            double x = p[0];
+            // (Air 2026-12-22) the line ends show the live numbers (solid lines); the fixed ones (dashed) come after
+            double[] o = new double[7];
+            for (int k = 0; k < 3; k++) { double lv = Series.live(k, p); o[k] = Double.isNaN(lv) ? sr.ref(k, x) : lv; o[4 + k] = sr.ref(k, x); }
+            o[3] = p[1];
+            return o;
         }
     }
 
     /** The drawing: grid, the three straight lines, My range as a smooth curve, a dot and the km of each at your position. */
     private final class Plot extends View {
-        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), grid = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG), dash = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), grid = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG), dash = new Paint(Paint.ANTI_ALIAS_FLAG), fixed = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final float d;
         private double curLo = Double.NaN, curHi = Double.NaN;   // the height shown, gliding towards the wanted one
@@ -359,6 +411,9 @@ final class RangeGraph extends LinearLayout {
             line.setStrokeJoin(Paint.Join.ROUND);
             dash.setStyle(Paint.Style.STROKE);
             dash.setPathEffect(new android.graphics.DashPathEffect(new float[]{6 * d, 6 * d}, 0));
+            fixed.setStyle(Paint.Style.STROKE);
+            fixed.setStrokeWidth(1.8f * d);
+            fixed.setPathEffect(new android.graphics.DashPathEffect(new float[]{7 * d, 5 * d}, 0));
             grid.setColor((th.line & 0x00FFFFFF) | 0x80000000);
             grid.setStrokeWidth(d);
         }
@@ -370,11 +425,12 @@ final class RangeGraph extends LinearLayout {
             text.setTextSize(13.5f * d);
             text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             float labW = text.measureText("888 km");
-            float left = 32 * d, right = w - labW - 10 * d, top = 6 * d, bottom = h - 14 * d;
+            float left = 0, right = w - labW - 10 * d, top = 6 * d, bottom = h - 14 * d;   // (Air 2026-12-22) lines from the left edge
             text.setTextSize(11f * d);
             text.setColor(th.muted);
             text.setTypeface(android.graphics.Typeface.DEFAULT);
             if (pts.isEmpty() || Double.isNaN(sr.soc0)) {
+                post(() -> showFixed(new double[]{Double.NaN, Double.NaN, Double.NaN}));
                 String msg = "fills in as you drive";
                 cv.drawText(msg, (left + right - text.measureText(msg)) / 2, (top + bottom) / 2, text);
                 return;
@@ -396,7 +452,10 @@ final class RangeGraph extends LinearLayout {
             // up: just around the lines in the window
             double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
             for (int k = 0; k < 3; k++) for (double x : new double[]{xs, Math.min(xView, xe)}) { double v = sr.ref(k, x); lo = Math.min(lo, v); hi = Math.max(hi, v); }
-            for (double[] p : pts) if (p[0] >= xs && p[0] <= xView) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+            for (double[] p : pts) if (p[0] >= xs && p[0] <= xView) {
+                lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]);
+                for (int k = 0; k < 3; k++) { double lv = Series.live(k, p); if (!Double.isNaN(lv)) { lo = Math.min(lo, lv); hi = Math.max(hi, lv); } }
+            }
             double pad = Math.max(8, (hi - lo) * 0.12); lo = Math.max(0, lo - pad); hi += pad;
             // glide smoothly to the new height (no jumps) as the window moves right and down
             if (curMode != mode || Double.isNaN(curLo)) { curLo = lo; curHi = hi; curMode = mode; }
@@ -411,7 +470,7 @@ final class RangeGraph extends LinearLayout {
             for (int g = 0; g <= 2; g++) {
                 float y = top + (bottom - top) * g / 2f;
                 cv.drawLine(left, y, right, y, grid);
-                cv.drawText(String.valueOf(Math.round(yHi - (yHi - yLo) * g / 2.0)), 0, y + 4 * d, text);
+                cv.drawText(String.valueOf(Math.round(yHi - (yHi - yLo) * g / 2.0)), 2 * d, g == 2 ? y - 3 * d : y + 11 * d, text);
             }
             for (int g = 0; g <= 2; g++) {
                 double xv = xs + (xe - xs) * g / 2;
@@ -427,14 +486,40 @@ final class RangeGraph extends LinearLayout {
             int[] colors = {NEDC, WLTP, EPA, MY};
             float[] endX = new float[4], endY = new float[4];
             double[] endV = new double[4];
-            // the three straight lines: solid up to you; Today / charge also show (faint) where each reaches 0 ahead
+            // (Air 2026-12-22) the three straight lines fixed from the start: dashed; their km go in the top row
+            final double[] fixedNow = new double[3];
             for (int k = 0; k < 3; k++) {
                 double zeroX = sr.xRef + sr.ref(k, sr.xRef);
                 double x1 = Math.min(xView, zeroX);
-                line.setColor(colors[k]);
-                line.setStrokeWidth(2f * d);
-                cv.drawLine((float) X.applyAsDouble(xs), (float) Y.applyAsDouble(sr.ref(k, xs)), (float) X.applyAsDouble(x1), (float) Y.applyAsDouble(sr.ref(k, x1)), line);
+                fixed.setColor(colors[k]);
+                cv.drawLine((float) X.applyAsDouble(xs), (float) Y.applyAsDouble(sr.ref(k, xs)), (float) X.applyAsDouble(x1), (float) Y.applyAsDouble(sr.ref(k, x1)), fixed);
                 endX[k] = (float) X.applyAsDouble(xView); endY[k] = (float) Y.applyAsDouble(sr.ref(k, xView)); endV[k] = sr.ref(k, xView);
+                fixedNow[k] = sr.ref(k, xView);
+            }
+            post(() -> showFixed(fixedNow));
+            // the solid live lines: the car's own range as you drove (NEDC), WLTP and EPA worked out from it
+            for (int k = 0; k < 3; k++) {
+                path.reset();
+                float qx = 0, qy = 0;
+                boolean on = false;
+                double[] lastP = null;
+                for (double[] p : pts) {
+                    if (p[0] < xs) continue;
+                    if (p[0] > xView + 0.05) break;
+                    double v = Series.live(k, p);
+                    if (Double.isNaN(v)) continue;
+                    lastP = p;
+                    float x = (float) X.applyAsDouble(p[0]), y = (float) Y.applyAsDouble(v);
+                    if (!on) { path.moveTo(x, y); on = true; }
+                    else path.quadTo(qx, qy, (qx + x) / 2, (qy + y) / 2);
+                    qx = x; qy = y;
+                }
+                if (!on) continue;   // no car range yet: the line end keeps the fixed km
+                path.lineTo(qx, qy);
+                line.setColor(colors[k]);
+                line.setStrokeWidth(2.2f * d);
+                cv.drawPath(path, line);
+                endX[k] = qx; endY[k] = qy; endV[k] = Series.live(k, lastP);
             }
             // dashed lines: Today = each trip's start (time), C to C = each day's start (date)
             if (!trip) {

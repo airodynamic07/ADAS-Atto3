@@ -330,6 +330,8 @@ final class CarControl {
         put(o, "range_wltp_km", Double.isNaN(g[1]) ? r[1] : g[1]);
         put(o, "range_epa_km", Double.isNaN(g[2]) ? (Double.isNaN(r[1]) ? Double.NaN : r[1] * RangeGraph.EPA_OF_WLTP) : g[2]);
         put(o, "my_range_km_from_own_driving", Double.isNaN(g[3]) ? r[2] : g[3]);
+        // (Air 2026-12-22) the dashed lines: fixed from the battery % at the start of this view
+        put(o, "range_nedc_km_fixed_from_start", g[4]); put(o, "range_wltp_km_fixed_from_start", g[5]); put(o, "range_epa_km_fixed_from_start", g[6]);
         put(o, "range_km_on_the_cars_own_dashboard", r[0]);
         put(o, "battery_left_kwh", s.battLeftKwh);
         put(o, "battery_health_percent", TripEnergy.get(c).health());   // calibrated daily from your driving

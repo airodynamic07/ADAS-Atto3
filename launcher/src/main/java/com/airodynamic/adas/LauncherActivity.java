@@ -377,7 +377,7 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         side.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
-        panels[0] = new DrivePanel(this, th, prefs, themeControls(th));
+        panels[0] = new DrivePanel(this, th, prefs, settingsButton(th));
         ((DrivePanel) panels[0]).setRouteOpener(() -> { routeOpen = true; showRoute(); });
         ((DrivePanel) panels[0]).setHistoryOpener(() -> { historyOpen = true; showHistory(); });
         panels[1] = new EnginePanel(engineHost(), th);
@@ -482,26 +482,16 @@ public class LauncherActivity extends Activity implements CarData.Listener, Sett
         route = null;
     }
 
-    /** "Theme ▾" (Air 2026-11-26, was three dots): a menu with Match ambient light on top, then every colour. */
-    private LinearLayout themeControls(Theme th) {
-        LinearLayout box = new LinearLayout(this);
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setBackground(Ui.round(th.card, th.line, 14, this));
-        box.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 2), 0);
-        LinearLayout tb = new LinearLayout(this);
-        tb.setGravity(Gravity.CENTER);
-        View sw = new View(this);
-        sw.setBackground(prefs.themeAmbient() ? rainbow(11) : Ui.round(th.swatch(), th.line, 11, this));
-        tb.addView(sw, new LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20)));
-        android.widget.TextView tl = Ui.text(this, "  Theme ▾", 15, th.text, true);
-        tb.addView(tl);
-        tb.setOnClickListener(v -> themeMenu(v, th));
-        box.addView(tb, new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f));
+    /** (Air 2026-12-22) the ⚙ button on its own at the right end of the Limit / Battery left row. The Theme ▾ button
+     *  went: the colours are in Settings → Screen. */
+    private View settingsButton(Theme th) {
         // (Air 2026-11-26) a newer version on GitHub: the ⚙ button shows ⬆ (Settings → About installs it)
         android.widget.Button settings = Ui.chip(this, (updateAvailable > 0 ? "⚙⬆" : "⚙") + (CarCare.anyDue(this) ? "🔧" : ""), updateAvailable > 0, th, v -> openSettings());   // 🔧: car care due
         settings.setContentDescription("Settings");
-        box.addView(settings, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 40)));
-        return box;
+        settings.setTextSize(updateAvailable > 0 || CarCare.anyDue(this) ? 13 : 20);
+        settings.setMinHeight(0); settings.setMinimumHeight(0); settings.setMinWidth(0); settings.setMinimumWidth(0);
+        settings.setPadding(0, 0, 0, 0);
+        return settings;
     }
 
     private android.graphics.drawable.Drawable rainbow(int radiusDp) {

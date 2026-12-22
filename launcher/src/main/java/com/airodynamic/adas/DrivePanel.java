@@ -35,7 +35,7 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
     private final TextView[] bestKwh = new TextView[BEST_N], bestSpd = new TextView[BEST_N], bestRange = new TextView[BEST_N], bestKmTxt = new TextView[BEST_N];
     private final LinearLayout[] bestRows = new LinearLayout[BEST_N];
 
-    public DrivePanel(Context c, Theme th, Prefs prefs, View themeControls) {
+    public DrivePanel(Context c, Theme th, Prefs prefs, View settingsButton) {
         this.c = c;
         this.prefs = prefs;
         this.th = th;
@@ -50,22 +50,10 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
         final int rowH = Ui.dp(c, 44);
         // (user, 2026-11-21) the PM2.5 / Range WLTP / My range cards became one range graph across two rows;
         // theme dots stay top right and Battery left stays under them. PM2.5 moved into the weather card.
-        LinearLayout top2 = new LinearLayout(c);
+        // (Air 2026-12-22) the range graph now runs the full width; Theme went to Settings, Battery left and ⚙ moved
+        // down next to Limit, in place of the apps tray
         graph = new RangeGraph(c, th);
-        LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(Ui.dp(c, 6), -1, 1.9f);
-        gLp.rightMargin = Ui.dp(c, 6);
-        top2.addView(graph, gLp);
-        LinearLayout rightCol = new LinearLayout(c);
-        rightCol.setOrientation(LinearLayout.VERTICAL);
-        rightCol.addView(themeControls, gapH(rowH));
-        LinearLayout tvC = flatTile("Battery left"); volt = big(tvC);   // kWh (user, 2026-11-14)
-        volt.setEllipsize(null);
-        volt.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
-        volt.setGravity(Gravity.CENTER_VERTICAL);
-        volt.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-        rightCol.addView(tvC, new LinearLayout.LayoutParams(-1, rowH));
-        top2.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 1.1f));
-        root.addView(top2, gapH(rowH * 2 + Ui.dp(c, 6)));
+        root.addView(graph, gapH(rowH * 2 + Ui.dp(c, 6)));
 
         LinearLayout row2 = new LinearLayout(c);
         limitCard = flatTile("Limit");
@@ -81,15 +69,15 @@ public final class DrivePanel implements Panel, TripEnergy.Listener {
         for (android.widget.Button bt : new android.widget.Button[]{minus, plus}) { bt.setMinHeight(0); bt.setMinimumHeight(0); bt.setMinWidth(0); bt.setMinimumWidth(0); bt.setPadding(0, 0, 0, 0); lb.addView(bt, pb); }
         limit.setOnClickListener(v -> { prefs.setSpeedVoice(!prefs.speedVoice()); showLimit(); });
         limitCard.addView(lb, new LinearLayout.LayoutParams(0, -2, 1f));
-        row2.addView(limitCard, wgap(1.2f));   // same width as PM2.5 and Cabin above
-        tray = new android.widget.GridLayout(c);
-        tray.setColumnCount(TRAY_N + 1);   // apps in one row + "＋"
-        LinearLayout trayBox = card();
-        trayBox.setGravity(Gravity.CENTER_VERTICAL);
-        trayBox.setPadding(Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3));
-        trayBox.addView(tray);
-        row2.addView(trayBox, new LinearLayout.LayoutParams(0, -1, 1.8f));
-        drawShortcuts();
+        row2.addView(limitCard, wgap(1f));
+        LinearLayout tvC = flatTile("Battery left"); volt = big(tvC);   // kWh (user, 2026-11-14)
+        volt.setEllipsize(null);
+        volt.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
+        volt.setGravity(Gravity.CENTER_VERTICAL);
+        volt.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        row2.addView(tvC, wgap(1f));
+        row2.addView(settingsButton, new LinearLayout.LayoutParams(rowH, -1));   // ⚙ on its own at the right end
+        tray = new android.widget.GridLayout(c);   // (the apps tray is no longer shown)
         root.addView(row2, gapH(rowH));
         showLimit();
 
