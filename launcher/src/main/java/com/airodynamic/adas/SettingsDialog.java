@@ -469,6 +469,12 @@ public final class SettingsDialog {
         fr.addView(Ui.chip(c, "Find readings", false, th, v -> findReadings(c, th)), weight(c));
         gDev.addView(fr);
 
+        // every battery cell without a dongle: does the car screen answer? (Air 2026-12-23) read only
+        section(c, gDev, th, "Battery cells");
+        LinearLayout bc = row(c);
+        bc.addView(Ui.chip(c, "Battery cell test", false, th, v -> BatteryCells.show(c, th)), weight(c));
+        gDev.addView(bc);
+
         // trip distance and energy are checked against the car's own counters (user, 2026-11-14)
         section(c, gDev, th, "Trip numbers · check against the car");
         gDev.addView(Ui.text(c, TripEnergy.get(c).checkInfo(), 13, th.muted, false));

@@ -295,6 +295,35 @@ public final class CarData {
         return null;
     }
 
+    static final int RAW_WAYS = 4;
+    /** One feature number asked one way (0 int, 1 float, 2 double, 3 device type + number), the answer unfiltered; NaN = nothing. Read only. */
+    double raw(String cls, int id, int way) {
+        Object d = dev(cls);
+        if (d == null) return Double.NaN;
+        try {
+            if (way == 3) {
+                Object type = call(cls, "getDevicetype");
+                if (!(type instanceof Number)) return Double.NaN;
+                Integer v = featureTyped(cls, ((Number) type).intValue(), id);
+                return v == null ? Double.NaN : v;
+            }
+            Class<?> t = way == 0 ? int.class : way == 1 ? float.class : double.class;
+            for (Class<?> k = d.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
+                Method m;
+                try { m = k.getDeclaredMethod("get", int[].class, Class.class); } catch (NoSuchMethodException e) { continue; }
+                m.setAccessible(true);
+                Object r = m.invoke(d, new int[]{id}, t);
+                if (r == null) return Double.NaN;
+                if (r instanceof Number) return ((Number) r).doubleValue();
+                Object f = r.getClass().getField(way == 0 ? "intValue" : way == 1 ? "floatValue" : "doubleValue").get(r);
+                return f instanceof Number ? ((Number) f).doubleValue() : Double.NaN;
+            }
+        } catch (Throwable ignored) { }
+        return Double.NaN;
+    }
+    /** Not one of the car's "no value" codes. */
+    static boolean usable(double v) { return !Double.isNaN(v) && v > -10000 && v != -1 && v != 65535 && v != 8191 && v != 4095; }
+
     /** device.get(deviceType, featureId) — the other read channel some firmwares use. */
     private Integer featureTyped(String cls, int type, int id) {
         Object d = dev(cls);
